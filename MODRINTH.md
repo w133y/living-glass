@@ -1,16 +1,16 @@
 # Residuum
 
-**The world remembers what happened in it.** Windows fog and frost over in the cold, explosions blacken what they tear open, arrows crack the glass they hit, and you leave footprints in the snow behind you.
+**The world remembers what happened in it.** Windows fog and frost over in the cold, explosions blacken what they tear open, arrows crack the glass they hit, and you leave footprints behind you, in snow, in sand, and wet ones fresh out of the water.
 
-Client-side only. No new blocks, no items, no crafting. Works on any server, in any world, with vanilla textures and with resource packs.
+Client-side only. No new blocks, no items, no crafting. Works on any server, in any world, with vanilla textures and with resource packs, and every texture can be redrawn in the game.
 
-*Residuum was called Living Glass. Your settings carry over. Snow on walls and ledges and hoarfrost have moved to a mod of their own, Winter Coat.*
+*Residuum was called Living Glass; your settings carry over. Snow on walls and ledges and hoarfrost now live in a mod of their own, [Winter Coat](https://github.com/w133y/winter-coat), made to go with this one.*
 
 ---
 
 ## ❄️ Weather on your windows
 
-Every pane of glass in the world reacts to the weather outside and the warmth inside.
+Every pane of glass in the world, other mods' glass too, reacts to the weather outside and the warmth inside.
 
 ![Windows fog and frost over](https://raw.githubusercontent.com/w133y/living-glass/main/media/features/windows.gif)
 
@@ -28,7 +28,7 @@ Warmth comes from lit furnaces, campfires, fire, lava, torches and players in th
 
 ![Footprints](https://raw.githubusercontent.com/w133y/living-glass/main/media/features/footprints.gif)
 
-- **Footprints:** players and mobs press their prints into snow and sand: boots from people, paws from animals. They fade behind you. Fresh out of the water, your feet leave wet prints on any ground that dry up in a few seconds.
+- **Footprints:** players and mobs press their prints into snow and sand, boots from people and paws from animals, and they fade behind you. Fresh out of the water, your feet leave wet prints on any ground that dry up in a few seconds.
 - **Trampled grass:** grass and ferns you walk through are pushed aside, and spring back up half a second after you.
 
 ![Trampled grass](https://raw.githubusercontent.com/w133y/living-glass/main/media/features/grass.gif)
@@ -50,9 +50,9 @@ Warmth comes from lit furnaces, campfires, fire, lava, torches and players in th
 
 ![Fireflies](https://raw.githubusercontent.com/w133y/living-glass/main/media/features/fireflies.gif)
 
-- **Fireflies:** on mild, dry nights they glow and drift over grass and flowers, away from torches. Green-blue in cool biomes, amber in hot ones. They come out as night falls and leave at dawn. Open eyeblossoms have bright orange ones, and glow berries in caves yellow ones of their own colour.
-- **Ants and ladybugs:** tiny ants and ladybugs crawl on the ground in woods and among flowers and bushes, never out on bare grassland. Ants sometimes walk in a file, and both run from your feet.
-- **Tumbleweeds** roll across deserts and badlands, hopping and kicking up dust.
+- **Fireflies:** on mild, dry nights they glow and drift over grass and flowers, away from torches: green-blue in cool biomes, amber in hot ones. Open eyeblossoms have bright orange ones, and glow berries in caves yellow ones of their own colour.
+- **Ants and ladybugs:** tiny ants and ladybugs crawl over the ground, trunks and walls in woods and among flowers, never out on bare grassland. Ants sometimes walk in a file, and both run from your feet.
+- **Tumbleweeds** roll across deserts and badlands in a gusty wind, bobbing on their lumps and kicking up dust.
 - **Steam** rises from water warmed by lava or magma nearby.
 
 ---
@@ -66,7 +66,10 @@ A full settings screen, opened from Mod Menu or from Sodium's video settings:
 - **Presets:** Subtle, Standard, Maximum and Low-end PC, one click each.
 - **Search, undo (Ctrl+Z), a list of what you changed,** and Shift to see a setting's default.
 - **Share your settings** as one line of text.
-- **Texture editor:** redraw any of the mod's textures (and Winter Coat's) in the game, see the change live, and save your textures and settings as presets or a resource pack to share.
+
+## 🎨 Texture editor
+
+The **Textures** tab redraws any of the mod's textures, and Winter Coat's, right in the game: pen, eraser, fill, colour picker, undo, and a live preview of the effect. Frost, condensation and ice are drawn once, and their frames and stages are worked out for you. Your textures go into a resource pack of their own, switched with **Custom assets**, and save together with your settings as presets or as a resource pack to share. Packs import back whole or in part.
 
 ## 🔧 Compatibility
 
@@ -76,7 +79,7 @@ A full settings screen, opened from Mod Menu or from Sodium's video settings:
 - Connected-glass resource packs: effects follow them.
 - **Glass from other mods** (Medieval Glass, Connected Glass, Macaw's Windows' mosaic glass and others) fogs and frosts like vanilla glass.
 - **Winter Coat:** Residuum's footprints sink into its snow, and its snow textures can be redrawn in Residuum's texture editor.
-- **Addons:** other mods can add textures to the editor, snow for footprints and blocks that count as glass through a small API (see the README on GitHub).
+- **Addons:** other mods can add textures to the editor, snow for footprints and blocks that count as glass through a small API; see the README on GitHub.
 
 ## 📋 Every feature at a glance
 
@@ -134,3 +137,23 @@ Every feature of the mod in one place, grouped as above. For each one: where and
 | Other mods | Switches that leave windows to Weather Glass, grass to Interactive Foliage, footprints to a footprint mod, or take them back |
 
 Source: [github.com/w133y/living-glass](https://github.com/w133y/living-glass)
+
+---
+
+## 📝 Patch notes: 1.2.1
+
+**New**
+- Texture editor in the settings, with presets and resource packs to share textures and settings.
+- Ants and ladybugs in woods and among flowers.
+- Wet footprints when you come out of the water.
+- Fireflies by open eyeblossoms and by glow berries in caves.
+- Glass and panes from other mods fog and frost too.
+- NeoForge build for 26.3.
+- An API for addons; Winter Coat uses it.
+
+**Changed**
+- Tumbleweeds roll in a gusty wind, bob on their lumps, and turn the way they go.
+- Snow on walls, snow on ledges and hoarfrost moved to Winter Coat.
+
+**Fixed**
+- A possible crash while building chunks with Winter Coat installed.

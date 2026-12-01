@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 **New**
 - **Wet footprints:** feet fresh out of the water leave dark wet prints on any ground for a few seconds, fainter as they dry; each print dries up soon after. A setting switches them off.
