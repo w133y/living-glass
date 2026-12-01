@@ -1,7 +1,5 @@
 package com.w1z4r_d.residuum;
 
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.metadata.ModMetadata;
 
 import java.util.Set;
 
@@ -21,10 +19,9 @@ public enum Rival {
     Rival(String name, String... ids) {
         Set<String> known = Set.of(ids);
         String seen = null;
-        for (var mod : FabricLoader.getInstance().getAllMods()) {
-            ModMetadata m = mod.getMetadata();
-            if (known.contains(m.getId()) || m.getName().equalsIgnoreCase(name)) {
-                seen = m.getName();
+        for (var mod : Platform.mods().entrySet()) {
+            if (known.contains(mod.getKey()) || mod.getValue().equalsIgnoreCase(name)) {
+                seen = mod.getValue();
             }
         }
         this.found = seen;

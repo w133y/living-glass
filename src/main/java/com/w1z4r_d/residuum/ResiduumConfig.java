@@ -2,7 +2,6 @@ package com.w1z4r_d.residuum;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -13,9 +12,9 @@ import java.nio.file.Path;
 /** Mod settings, stored in config/residuum.json. */
 public final class ResiduumConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path PATH = FabricLoader.getInstance().getConfigDir().resolve("residuum.json");
+    private static final Path PATH = Platform.configDir().resolve("residuum.json");
     /** Where the mod kept its settings as Living Glass: read once, the first time, so nobody's settings are lost. */
-    private static final Path OLD_PATH = FabricLoader.getInstance().getConfigDir().resolve("livingglass.json");
+    private static final Path OLD_PATH = Platform.configDir().resolve("livingglass.json");
     private static ResiduumConfig instance;
 
     public static final class Toggle {
@@ -33,25 +32,12 @@ public final class ResiduumConfig {
         public double strength = 1.0;
     }
 
-    /** Snow driven onto walls: on or off, only in thunderstorms (blizzards), and how much, 1 the default. */
-    public static final class WallSnow {
-        public boolean enabled = true;
-        public boolean stormsOnly = true;
-        public double amount = 1.0;
-        /** How much of it the walls the wind blows along get, of what the walls facing it get. */
-        public double sides = 0.35;
-    }
-
-    /** Caps of snow on the tops of stairs, slabs, fences and walls: on or off, and whether they stay after the snow. */
-    public static final class SnowCaps {
-        public boolean enabled = true;
-        public boolean stay = true;
-    }
-
     public static final class Footprints {
         public boolean enabled = true;
         /** Mobs leave them too, not only players. */
         public boolean mobs = true;
+        /** Feet fresh out of the water leave wet prints on any ground for a few seconds. */
+        public boolean wet = true;
     }
 
     public static final class Scan {
@@ -101,13 +87,6 @@ public final class ResiduumConfig {
         public double crackSeconds = 180;
         /** How long a footprint in snow or sand stays. */
         public double footprintSeconds = 60;
-        /** How long snow takes to build up on a wall and to fall away again, a cap to build up, and hoarfrost to settle. */
-        public double wallSnowBuildSeconds = 900;
-        public double wallSnowMeltSeconds = 900;
-        public double capBuildSeconds = 900;
-        public double hoarfrostBuildSeconds = 540;
-        /** For testing: how many times faster hoarfrost, snow on walls and caps of snow come and go. */
-        public double coatSpeed = 1;
     }
 
     /**
@@ -142,15 +121,12 @@ public final class ResiduumConfig {
     public Toggle trampling = new Toggle();
     /** Fireflies over grass at night, and how many, 1 the default. */
     public Occasional fireflies = new Occasional();
+    /** Ants and ladybugs crawling on the ground among plants and trees. */
+    public Toggle bugs = new Toggle();
     public Footprints footprints = new Footprints();
     public Toggle cracks = new Toggle();
     /** An arrow pulled out of a block leaves a hole in it. */
     public Toggle arrowHoles = new Toggle();
-    /** Hoarfrost on grass and leaves on frosty nights. */
-    public Toggle hoarfrost = new Toggle();
-    /** Snow driven onto walls that face the wind while it snows. */
-    public WallSnow wallSnow = new WallSnow();
-    public SnowCaps snowCaps = new SnowCaps();
     /** Steam off water heated by lava or magma close by. */
     public Toggle steam = new Toggle();
     public Toggle ash = new Toggle();
@@ -226,12 +202,10 @@ public final class ResiduumConfig {
         if (tumbleweeds == null) tumbleweeds = new Occasional();
         if (trampling == null) trampling = new Toggle();
         if (fireflies == null) fireflies = new Occasional();
+        if (bugs == null) bugs = new Toggle();
         if (footprints == null) footprints = new Footprints();
         if (cracks == null) cracks = new Toggle();
         if (arrowHoles == null) arrowHoles = new Toggle();
-        if (hoarfrost == null) hoarfrost = new Toggle();
-        if (wallSnow == null) wallSnow = new WallSnow();
-        if (snowCaps == null) snowCaps = new SnowCaps();
         if (steam == null) steam = new Toggle();
         if (ash == null) ash = new Toggle();
         if (snowballs == null) snowballs = new Toggle();
@@ -272,13 +246,6 @@ public final class ResiduumConfig {
         timing.blastSeconds = Math.max(timing.blastSeconds, 1);
         timing.crackSeconds = Math.max(timing.crackSeconds, 1);
         timing.footprintSeconds = Math.max(timing.footprintSeconds, 1);
-        timing.coatSpeed = Math.clamp(timing.coatSpeed, 1, 60);
-        wallSnow.amount = Math.clamp(wallSnow.amount, 0.25, 2.0);
-        wallSnow.sides = Math.clamp(wallSnow.sides, 0.0, 1.0);
-        timing.wallSnowBuildSeconds = Math.max(timing.wallSnowBuildSeconds, 1);
-        timing.wallSnowMeltSeconds = Math.max(timing.wallSnowMeltSeconds, 1);
-        timing.capBuildSeconds = Math.max(timing.capBuildSeconds, 1);
-        timing.hoarfrostBuildSeconds = Math.max(timing.hoarfrostBuildSeconds, 1);
         climate.heatScanRadius = Math.clamp(climate.heatScanRadius, 1, 16);
     }
 

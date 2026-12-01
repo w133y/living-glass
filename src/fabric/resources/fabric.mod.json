@@ -17,7 +17,7 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "com.w1z4r_d.residuum.ResiduumClient"
+      "com.w1z4r_d.residuum.ResiduumFabric"
     ],
     "modmenu": [
       "com.w1z4r_d.residuum.ModMenuIntegration"

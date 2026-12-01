@@ -2,7 +2,6 @@ package com.w1z4r_d.residuum.render;
 
 import com.w1z4r_d.residuum.ResiduumClient;
 import it.unimi.dsi.fastutil.objects.Object2IntFunction;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -22,7 +21,7 @@ final class ShaderPacks {
     static {
         Object api = null;
         Method inUse = null;
-        if (FabricLoader.getInstance().isModLoaded("iris")) {
+        if (com.w1z4r_d.residuum.Platform.isModLoaded("iris")) {
             try {
                 Class<?> type = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
                 api = type.getMethod("getInstance").invoke(null);

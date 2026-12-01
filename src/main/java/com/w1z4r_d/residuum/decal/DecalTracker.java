@@ -68,6 +68,12 @@ public final class DecalTracker {
      * (for something as wide as a player). Moving further than JUMP in a tick is a teleport, not a step.
      */
     private static final double STRIDE = 0.55, FOOT_SIDE = 0.12, JUMP = 3;
+    /**
+     * Out of the water, feet leave wet prints on any ground for WET_WALK ticks, fainter as they dry, and each print
+     * dries off the ground in WET_PRINT ticks. Wet prints are textures WET_PRINT_TEXTURE and on, their strength 0-255
+     * from bit 10 of the seed.
+     */
+    public static final int WET_WALK = 160, WET_PRINT = 120, WET_PRINT_TEXTURE = 6;
     private static final Direction[] FIRE_SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.UP};
     /** How many columns a burn mark reaches either way from the struck one: four blocks across round any point of it. */
     public static final int STRIKE_REACH = 3;
@@ -368,7 +374,7 @@ public final class DecalTracker {
         long crackLife = (long) (cfg.timing.crackSeconds * 20), printLife = (long) (cfg.timing.footprintSeconds * 20);
         cracks.removeIf(s -> tick - s.born > crackLife);
         holes.removeIf(s -> tick - s.born > crackLife);
-        prints.removeIf(s -> tick - s.born > printLife);
+        prints.removeIf(s -> tick - s.born > ((s.seed() & 0xFF) >= WET_PRINT_TEXTURE ? WET_PRINT : printLife));
         if (cfg.printsOn()) {
             footprints(mc.player, cfg);
         } else {
@@ -880,16 +886,21 @@ public final class DecalTracker {
         walkers.int2ObjectEntrySet().removeIf(w -> !here.contains(w.getIntKey()));
     }
 
-    /** A walker went on: once it has gone a stride, the next foot comes down, and on snow or sand leaves a print. */
+    /**
+     * A walker went on: once it has gone a stride, the next foot comes down, and on snow or sand leaves a print, or
+     * on any ground while its feet are still wet from the water.
+     */
     private void step(LivingEntity e) {
         double[] last = walkers.get(e.getId());
         double dx = last == null ? 0 : e.getX() - last[0], dz = last == null ? 0 : e.getZ() - last[1];
         double moved = Math.sqrt(dx * dx + dz * dz);
         if (last == null || moved > JUMP) {
-            walkers.put(e.getId(), new double[] {e.getX(), e.getZ(), 1});
-            return;
+            walkers.put(e.getId(), last = new double[] {e.getX(), e.getZ(), 1, last == null ? -WET_WALK : last[3]});
         }
-        if (moved < STRIDE) {
+        if (e.isInWater()) {
+            last[3] = tick;
+        }
+        if (moved < STRIDE || moved > JUMP) {
             return;
         }
         last[0] = e.getX();
@@ -903,7 +914,14 @@ public final class DecalTracker {
         BlockState state = level.getBlockState(feet);
         double surface;
         int kind;
-        if (state.getBlock() instanceof SnowLayerBlock) {
+        // Snow an addon draws (a cap on a fence, snow no block holds) comes first: it may lie on blocks that are not whole
+        double addonSnow = com.w1z4r_d.residuum.api.ResiduumApi.hasSnow()
+                ? com.w1z4r_d.residuum.api.ResiduumApi.snowTop(level, e.getX(), e.getY(), e.getZ()) : Double.NaN;
+        if (!Double.isNaN(addonSnow) && Math.abs(addonSnow - e.getY()) <= 0.2) {
+            ground = BlockPos.containing(e.getX(), addonSnow - 0.01, e.getZ());
+            surface = addonSnow - ground.getY();
+            kind = 0;
+        } else if (state.getBlock() instanceof SnowLayerBlock) {
             surface = state.getShape(level, feet).max(Direction.Axis.Y);
             kind = 0;
         } else {
@@ -914,6 +932,11 @@ public final class DecalTracker {
             }
             surface = 1;
             kind = state.is(net.minecraft.world.level.block.Blocks.SNOW_BLOCK) ? 0 : state.is(BlockTags.SAND) ? 1 : -1;
+        }
+        // Wet feet print on any ground that keeps no print of its own, fainter the longer since the water
+        float wet = 1 - (float) ((tick - last[3]) / WET_WALK);
+        if (kind < 0 && wet > 0 && ResiduumConfig.get().footprints.wet) {
+            kind = 2;
         }
         if (kind < 0 || Math.abs(ground.getY() + surface - e.getY()) > 0.2) {
             return;
@@ -931,7 +954,7 @@ public final class DecalTracker {
             prints.remove(0);
         }
         prints.add(new Splat(ground.asLong(), Direction.UP, fx - ground.getX(), surface, fz - ground.getZ(),
-                texture | quarters << 8, tick, new LongOpenHashSet()));
+                texture | quarters << 8 | (kind == 2 ? Math.round(wet * 255) : 0) << 10, tick, new LongOpenHashSet()));
     }
 
     /**

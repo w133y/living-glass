@@ -34,9 +34,11 @@ sourceSets {
 	main {
 		java {
 			srcDir "src/compat/${vp.compat}/java"
+			srcDir 'src/fabric/java'
 		}
 		resources {
 			srcDir "src/compat/${vp.compat}/resources"
+			srcDir 'src/fabric/resources'
 		}
 		if (sodiumApi) {
 			java {

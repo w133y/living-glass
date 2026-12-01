@@ -2,90 +2,88 @@ package com.w1z4r_d.residuum;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.w1z4r_d.residuum.compat.Compat;
-import com.w1z4r_d.residuum.decal.Coats;
 import com.w1z4r_d.residuum.decal.DecalTracker;
 import com.w1z4r_d.residuum.glass.GlassState;
 import com.w1z4r_d.residuum.glass.GlassTracker;
+import com.w1z4r_d.residuum.render.Bugs;
 import com.w1z4r_d.residuum.render.Fireflies;
 import com.w1z4r_d.residuum.render.OverlayRenderer;
 import com.w1z4r_d.residuum.render.Steam;
 import com.w1z4r_d.residuum.render.Trampling;
 import com.w1z4r_d.residuum.render.Tumbleweeds;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Locale;
 
-public class ResiduumClient implements ClientModInitializer {
+/** The mod, whichever loader runs it: the loader's entry point calls init, tick and wipe, and registers keys(). */
+public final class ResiduumClient {
     public static final String MOD_ID = "residuum";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     /** The mod's version without the Minecraft version after the plus sign. */
     public static String version() {
-        return FabricLoader.getInstance().getModContainer(MOD_ID)
-                .map(mod -> mod.getMetadata().getVersion().getFriendlyString().split("[+]")[0]).orElse("");
+        return Platform.version().split("[+]")[0];
     }
 
     private static KeyMapping toggleKey;
     private static KeyMapping debugKey;
 
-    @Override
-    public void onInitializeClient() {
+    private ResiduumClient() {
+    }
+
+    public static void init() {
         ResiduumConfig.get();
-        if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
+        if (Platform.isDev()) {
             Settings.checkCode();
+            com.w1z4r_d.residuum.assets.Textures.check();
         }
-
         // Unbound by default
-        toggleKey = Compat.registerKey("key.residuum.toggle", InputConstants.UNKNOWN.getValue(), MOD_ID, "main");
-        debugKey = Compat.registerKey("key.residuum.debug", InputConstants.UNKNOWN.getValue(), MOD_ID, "main");
+        toggleKey = Compat.newKey("key.residuum.toggle", InputConstants.UNKNOWN.getValue(), MOD_ID, "main");
+        debugKey = Compat.newKey("key.residuum.debug", InputConstants.UNKNOWN.getValue(), MOD_ID, "main");
+    }
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            ResiduumConfig config = ResiduumConfig.get();
-            while (toggleKey.consumeClick()) {
-                config.enabled = !config.enabled;
-                config.save();
-            }
-            while (debugKey.consumeClick()) {
-                config.debug = !config.debug;
-                config.save();
-            }
-            GlassTracker.INSTANCE.tick(client);
-            DecalTracker.INSTANCE.tick(client);
-            Tumbleweeds.tick(client);
-            Trampling.tick(client);
-            Fireflies.tick(client);
-            Coats.INSTANCE.tick(client);
-            Steam.tick(client);
-            if (config.enabled && config.debug && client.level != null && client.level.getGameTime() % 5 == 0) {
-                Compat.overlayMessage(client, debugLine(client));
-            }
-        });
+    /** The keys for the loader to register. */
+    public static List<KeyMapping> keys() {
+        return List.of(toggleKey, debugKey);
+    }
 
-        Compat.onLevelRender(OverlayRenderer::render);
-        Compat.registerTrampling();
-        ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> GlassTracker.INSTANCE.onChunkLoad(chunk));
+    /** At the end of every client tick. */
+    public static void tick(Minecraft client) {
+        ResiduumConfig config = ResiduumConfig.get();
+        while (toggleKey.consumeClick()) {
+            config.enabled = !config.enabled;
+            config.save();
+        }
+        while (debugKey.consumeClick()) {
+            config.debug = !config.debug;
+            config.save();
+        }
+        GlassTracker.INSTANCE.tick(client);
+        DecalTracker.INSTANCE.tick(client);
+        Tumbleweeds.tick(client);
+        Trampling.tick(client);
+        Fireflies.tick(client);
+        Bugs.tick(client);
+        Steam.tick(client);
+        if (config.enabled && config.debug && client.level != null && client.level.getGameTime() % 5 == 0) {
+            Compat.overlayMessage(client, debugLine(client));
+        }
+    }
 
-        // Visual only: the click still goes through to vanilla when nothing was wiped
-        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
-            ResiduumConfig config = ResiduumConfig.get();
-            if (level.isClientSide() && config.glassOn() && config.wipe.enabled && hand == InteractionHand.MAIN_HAND
-                    && player.getItemInHand(hand).isEmpty() && GlassTracker.INSTANCE.wipe(hit)) {
-                return InteractionResult.SUCCESS;
-            }
-            return InteractionResult.PASS;
-        });
+    /** A right-click with an empty hand on fogged glass wipes it; true when it did, and the click is then used up. */
+    public static boolean wipe(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+        ResiduumConfig config = ResiduumConfig.get();
+        return level.isClientSide() && config.glassOn() && config.wipe.enabled && hand == InteractionHand.MAIN_HAND
+                && player.getItemInHand(hand).isEmpty() && GlassTracker.INSTANCE.wipe(hit);
     }
 
     private static Component debugLine(Minecraft mc) {

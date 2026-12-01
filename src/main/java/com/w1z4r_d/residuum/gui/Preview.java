@@ -31,7 +31,7 @@ final class Preview {
 
     enum Scene {
         WINTER, FOG, BREATH, WIPE, TINT, FROST, ICE, ROOF, DUST, RAIN, MELT, DEBUG, ASH, BLAST, TORCH, SCORCH, SNOW,
-        SHIELD, TUMBLE, TRAMPLE, FIREFLY, CRACK, PRINTS, HOLE, RIME, WALL_SNOW, CAPS, STEAM, CLIMATE, HEAT, RADIUS, COUNT
+        SHIELD, TUMBLE, TRAMPLE, FIREFLY, BUGS, CRACK, PRINTS, HOLE, STEAM, CLIMATE, HEAT, RADIUS, COUNT
     }
 
     private String key = "";
@@ -134,14 +134,11 @@ final class Preview {
             case "tumbleweeds", "tumbleweed_frequency" -> Scene.TUMBLE;
             case "trampling", "leave_grass" -> Scene.TRAMPLE;
             case "fireflies", "firefly_count" -> Scene.FIREFLY;
+            case "bugs" -> Scene.BUGS;
             case "cracks", "crack_time" -> Scene.CRACK;
             case "arrow_holes" -> Scene.HOLE;
-            case "hoarfrost", "hoarfrost_build" -> Scene.RIME;
-            case "wall_snow", "wall_snow_storms", "wall_snow_amount", "wall_snow_sides", "wall_snow_build",
-                 "wall_snow_melt", "coat_speed" -> Scene.WALL_SNOW;
-            case "snow_caps", "snow_caps_stay", "snow_caps_build" -> Scene.CAPS;
             case "steam" -> Scene.STEAM;
-            case "footprints", "mob_footprints", "footprint_time", "leave_prints" -> Scene.PRINTS;
+            case "footprints", "mob_footprints", "wet_footprints", "footprint_time", "leave_prints" -> Scene.PRINTS;
             case "comfort_temp", "night_penalty", "rain_penalty" -> Scene.CLIMATE;
             case "heat_radius" -> Scene.HEAT;
             case "scan_radius", "render_distance" -> Scene.RADIUS;
@@ -169,11 +166,9 @@ final class Preview {
             case TUMBLE -> c.tumbleweeds.enabled;
             case TRAMPLE -> c.grassOn();
             case FIREFLY -> c.fireflies.enabled;
+            case BUGS -> c.bugs.enabled;
             case CRACK -> c.cracks.enabled;
             case HOLE -> c.arrowHoles.enabled;
-            case RIME -> c.hoarfrost.enabled;
-            case WALL_SNOW -> c.wallSnow.enabled;
-            case CAPS -> c.snowCaps.enabled;
             case STEAM -> c.steam.enabled;
             case PRINTS -> c.printsOn();
             case DEBUG -> c.debug;
@@ -200,11 +195,6 @@ final class Preview {
             case "melt" -> new double[] {t.meltSeconds, 20, 0};
             case "trampling" -> new double[] {0.2, 2, 20};
             case "cracks", "crack_time", "arrow_holes" -> new double[] {0, t.crackSeconds * 3 / 4, t.crackSeconds / 4};
-            case "hoarfrost", "hoarfrost_build" -> new double[] {t.hoarfrostBuildSeconds, 20, 120};
-            case "wall_snow", "wall_snow_amount", "wall_snow_sides", "wall_snow_build", "wall_snow_melt" ->
-                    new double[] {t.wallSnowBuildSeconds, 20, t.wallSnowMeltSeconds};
-            case "snow_caps", "snow_caps_build" -> new double[] {t.capBuildSeconds, 20, t.wallSnowMeltSeconds};
-            case "coat_speed" -> new double[] {900 / t.coatSpeed, 20, 900 / t.coatSpeed};
             case "footprints", "mob_footprints", "footprint_time" -> new double[] {0, t.footprintSeconds / 2, t.footprintSeconds / 2};
             default -> null;
         };
@@ -346,6 +336,7 @@ final class Preview {
             case TUMBLE -> tumble(p, wx, wy, b, px, t, on ? (float) c.tumbleweeds.frequency : 0);
             case TRAMPLE -> trample(p, wx, wy, b, px, level);
             case FIREFLY -> fireflies(p, wx, wy, b, px, t, on ? (float) c.fireflies.frequency : 0);
+            case BUGS -> bugs(p, wx, wy, b, px, t, on);
             case CRACK -> {
                 outside(p, Scene.FOG, wx, wy, b, px, "glass");
                 cracked(p, wx, wy, px, level);
@@ -354,19 +345,6 @@ final class Preview {
             case HOLE -> {
                 blocks(p, "oak_planks", wx, wy, b, 0xFFFFFFFF);
                 holes(p, wx, wy, px, level);
-            }
-            case RIME -> {
-                blocks(p, "grass_block_top", wx, wy, b, GRASS_TINT);
-                coat(p, wx, wy, b, "rime_sheet", level);
-            }
-            case WALL_SNOW -> {
-                blocks(p, "stone_bricks", wx, wy, b, 0xFFFFFFFF);
-                coat(p, wx, wy, b, "wall_snow_sheet", level * (float) Math.min(1.6, c.wallSnow.amount));
-            }
-            case CAPS -> {
-                // Looking down at a row of plank slabs: the snow settles on their tops
-                blocks(p, "spruce_planks", wx, wy, b, 0xFFFFFFFF);
-                coat(p, wx, wy, b, "wall_snow_sheet", level * 1.4f);
             }
             case STEAM -> steam(p, wx, wy, b, px, t, on);
             case CLIMATE -> climate(p, x, y, w, h, c);
@@ -776,12 +754,6 @@ final class Preview {
         }
     }
 
-    /** A coat grown to amount over the whole picture: a corner of its sheet, which is four blocks across. */
-    private static void coat(Painter p, int x, int y, int b, String sheet, float amount) {
-        p.blit(NS, OVERLAY + sheet + ".png", x, y, b * WIDE, b * HIGH, 0, 0, WIDE * TEX, HIGH * TEX, 64, 64,
-                alpha(amount, 0xFFFFFF));
-    }
-
     /**
      * Seen from the side: lava under a pond with a block of stone between, and steam rising off the warm water in
      * wisps that drift up, spread and fade.
@@ -882,6 +854,33 @@ final class Preview {
             p.fill(cx, cy - px, cx + px, cy, halo);
             p.fill(cx, cy + px, cx + px, cy + 2 * px, halo);
             p.fill(cx, cy, cx + px, cy + px, alpha(glow, 0xF4FF9A));
+        }
+    }
+
+    /**
+     * Looking down on grass: a file of ants crawling along a winding trail, two black pixels each, and a ladybug, a
+     * black pixel and a red one, going round slowly and stopping now and then.
+     */
+    private static void bugs(Painter p, int x, int y, int b, int px, double t, boolean on) {
+        blocks(p, "grass_block_top", x, y, b, GRASS_TINT);
+        if (!on) {
+            return;
+        }
+        int texW = WIDE * TEX, texH = HIGH * TEX;
+        for (int k = 0; k < 5; k++) {
+            int head = Math.floorMod((int) (t * 5) - k * 4, texW + 8) - 4, tail = head - 1;
+            int hy = texH / 2 + (int) Math.round(3 * Math.sin(head * 0.3)), ty = texH / 2 + (int) Math.round(3 * Math.sin(tail * 0.3));
+            p.fill(x + head * px, y + hy * px, x + (head + 1) * px, y + (hy + 1) * px, 0xFF1C1613);
+            p.fill(x + tail * px, y + ty * px, x + (tail + 1) * px, y + (ty + 1) * px, 0xFF1C1613);
+        }
+        // Round and round, slowing to a stop every few seconds
+        double u = t * 0.6 - 0.5 * Math.sin(t * 1.2);
+        int cx = texW * 3 / 4, cy = texH / 4;
+        int lx = cx + (int) Math.round(4 * Math.cos(u)), ly = cy + (int) Math.round(3 * Math.sin(u));
+        int hx = cx + (int) Math.round(4 * Math.cos(u + 0.35)), hy = cy + (int) Math.round(3 * Math.sin(u + 0.35));
+        p.fill(x + lx * px, y + ly * px, x + (lx + 1) * px, y + (ly + 1) * px, 0xFFC4261C);
+        if (hx != lx || hy != ly) {
+            p.fill(x + hx * px, y + hy * px, x + (hx + 1) * px, y + (hy + 1) * px, 0xFF161111);
         }
     }
 

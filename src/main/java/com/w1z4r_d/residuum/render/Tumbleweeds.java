@@ -23,6 +23,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix3f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -48,17 +49,19 @@ public final class Tumbleweeds {
     private static final double SIZE_MIN = 0.6, SIZE_MAX = 1.3;
     /** How fast it rolls at night, in blocks a second; by day the wind is weaker and it rolls DAY_SPEED as fast. */
     private static final double SPEED_MIN = 2.5, SPEED_MAX = 4, DAY_SPEED = 0.67;
-    /** How far it rolls between hops, give or take a third, and how high a hop goes for its size. */
-    private static final double HOP_LENGTH = 1.3, HOP_HEIGHT = 0.5;
-    /** How high a hop goes at most, kicked hardest: under a slab, so it never hops up onto anything. */
-    private static final double MAX_HOP = 0.4, HOP_KICK = 1.2;
+    /** How high a hop goes at most: under a slab, so it never hops up onto anything. */
+    private static final double MAX_HOP = 0.4;
+    /** Its way as path values a step: x, y, z of the bottom of its ball, and its turn as a quaternion. */
+    private static final int STRIDE = 7;
     /**
      * Blocks a second squared it falls at; how quickly the wind brings it up to its speed, a share a second, rolling on
      * the ground and in the air, where nothing holds it back but the wind has less to push on.
      */
-    private static final double GRAVITY = 20, WIND_GRIP = 2, AIR_GRIP = 0.4;
+    private static final double GRAVITY = 20, WIND_GRIP = 1.6, AIR_GRIP = 0.4;
+    /** How much rolling over the ground holds it back, a share of its speed a second. */
+    private static final double ROLL_DRAG = 0.5;
     /** How much of its speed it keeps bouncing back off a wall, and the little hop the knock gives it. */
-    private static final double WALL_BOUNCE = 0.55, WALL_HOP = 3;
+    private static final double WALL_BOUNCE = 0.3, WALL_HOP = 3, WALL_SLIDE = 0.85;
     /** Running into a wall slower than this, in blocks a second, it only stops: no knock, no hop. */
     private static final double KNOCK = 1;
     /** How much of its speed it keeps bouncing up off the ground, when it lands faster than LAND_BOUNCE. */
@@ -82,7 +85,7 @@ public final class Tumbleweeds {
     private static final double SHADOW_REACH = 2;
 
     /**
-     * One tumbleweed: its way as x, y, z of the bottom of its ball and how far it has rolled forward, every STEP_SECONDS,
+     * One tumbleweed: its way as x, y, z of the bottom of its ball and its turn (see STRIDE), every STEP_SECONDS,
      * how many of those steps it moves, when it is gone (seconds of its life), when it turned up (game ticks), its size,
      * the direction the wind blows it in, whether it is a ball of pale dry grass rather than of dead bush twigs, and the
      * puffs of dust it kicks up on its way, each the step it is at times four plus its strength.
@@ -150,7 +153,7 @@ public final class Tumbleweeds {
         float size = (float) (SIZE_MIN + random.nextDouble() * (SIZE_MAX - SIZE_MIN));
         int seed = random.nextInt();
         int steps = (int) Math.round(LIFE / STEP_SECONDS);
-        double[] path = new double[(steps + 1) * 4];
+        double[] path = new double[(steps + 1) * STRIDE];
         IntArrayList puffs = new IntArrayList();
         int rolling = roll(path, puffs, x + 0.5, at.getY() - 1 + top(at.below()), z + 0.5, dx, dz, speed, size, seed);
         double end = rolling < steps ? rolling * STEP_SECONDS + STUCK : LIFE;
@@ -161,44 +164,60 @@ public final class Tumbleweeds {
      * Works out a tumbleweed's way into path from the bottom of its ball at x, y, z, the wind blowing along dx, dz at
      * speed, and the puffs of dust it kicks up on it into puffs (see Weed); returns how many steps of it it moves before
      * it stops for good.
+     * <p>
+     * The wind comes in gusts: its strength wanders between a near lull and gusts half as strong again, its way a
+     * little to either side. On the ground the wind rolls the weed along against the drag of rolling, so it slows in a
+     * lull and runs on in a gust; it is a lumpy ball, not a round one, so it bobs up as a lump comes round under it,
+     * higher the faster it goes, and now and then a gust lifts it. Landing, it bounces a little, loses some of its way and
+     * is thrown off it to one side; running into a wall it loses what drove it into the wall and slides along it.
+     * It turns as it rolls, about the level line across the way it goes, and in the air spins on as it was, wobbling.
      */
     private static int roll(double[] path, IntArrayList puffs, double x, double y, double z, double dx, double dz,
                             double speed, double size, int seed) {
         Random rnd = new Random(seed);
-        int steps = path.length / 4 - 1;
-        double hop = Math.min(size * HOP_HEIGHT, MAX_HOP / (HOP_KICK * HOP_KICK));
-        double r = size / 2, hopSpeed = Math.sqrt(2 * GRAVITY * hop);
-        double vx = dx * speed * 0.5, vy = 0, vz = dz * speed * 0.5, rolled = 0, travelled = 0;
-        double nextHop = HOP_LENGTH * (0.67 + rnd.nextDouble() * 0.67);
+        int steps = path.length / STRIDE - 1;
+        double r = size / 2, maxHopSpeed = Math.sqrt(2 * GRAVITY * MAX_HOP);
+        double vx = dx * speed * 0.3, vy = 0, vz = dz * speed * 0.3;
+        // Its turn as a quaternion (x, y, z, w), starting at a turn of its own, and how fast it spins about which way
+        Quaternionf turn = new Quaternionf().rotationXYZ(rnd.nextFloat() * 6.3f, rnd.nextFloat() * 6.3f, rnd.nextFloat() * 6.3f);
+        Vector3f spin = new Vector3f();
+        double lump = rnd.nextDouble() * Math.PI * 2, lumpEvery = Math.PI * 2 / (2 + rnd.nextInt(3));
+        double nextLump = lumpEvery * (0.5 + rnd.nextDouble());
         double stillX = x, stillZ = z;
+        double[] gust = noise(rnd, 64), veer = noise(rnd, 64);
         boolean grounded = true;
-        put(path, 0, x, y, z, 0);
+        put(path, 0, x, y, z, turn);
         for (int i = 1; i <= steps; i++) {
-            // The wind pushes it toward its speed, swaying a little either way so it does not roll dead straight
-            double sway = Math.sin(i * STEP_SECONDS * 3.1 + seed) * 0.2;
-            double wx = (dx - dz * sway) * speed, wz = (dz + dx * sway) * speed;
-            double grip = Math.min(1, (grounded ? WIND_GRIP : AIR_GRIP) * STEP_SECONDS);
-            vx += (wx - vx) * grip;
-            vz += (wz - vz) * grip;
+            double t = i * STEP_SECONDS;
+            double strength = Math.clamp(0.55 + 0.6 * sample(gust, t * 0.35) + 0.3 * sample(gust, t * 1.3 + 17), 0.12, 1.5);
+            double angle = 0.35 * sample(veer, t * 0.2);
+            double wx = (dx * Math.cos(angle) - dz * Math.sin(angle)) * speed * strength;
+            double wz = (dz * Math.cos(angle) + dx * Math.sin(angle)) * speed * strength;
+            if (grounded) {
+                // The wind against the drag of rolling over the ground
+                vx += ((wx - vx) * WIND_GRIP - vx * ROLL_DRAG) * STEP_SECONDS;
+                vz += ((wz - vz) * WIND_GRIP - vz * ROLL_DRAG) * STEP_SECONDS;
+            } else {
+                vx += (wx - vx) * AIR_GRIP * STEP_SECONDS;
+                vz += (wz - vz) * AIR_GRIP * STEP_SECONDS;
+            }
             vy -= GRAVITY * STEP_SECONDS;
-            // Along each way on its own, knocking back off whatever stands up in it
+            // Along each way on its own; a wall takes what drives it in and gives a little back, it slides on along it
             double nx = x + vx * STEP_SECONDS;
             if (wall(nx + Math.signum(vx) * r, y, z, size)) {
-                if (grounded && Math.abs(vx) > KNOCK) {
-                    puffs.add(i << 2 | KNOCKED);
-                }
-                vy = grounded && Math.abs(vx) > KNOCK ? Math.max(vy, WALL_HOP) : vy;
+                knock(puffs, i, grounded, vx);
+                vy = grounded && Math.abs(vx) > KNOCK ? Math.max(vy, Math.min(WALL_HOP, maxHopSpeed)) : vy;
                 vx = -vx * WALL_BOUNCE;
+                vz *= WALL_SLIDE;
                 nx = x;
             }
             x = nx;
             double nz = z + vz * STEP_SECONDS;
             if (wall(x, y, nz + Math.signum(vz) * r, size)) {
-                if (grounded && Math.abs(vz) > KNOCK) {
-                    puffs.add(i << 2 | KNOCKED);
-                }
-                vy = grounded && Math.abs(vz) > KNOCK ? Math.max(vy, WALL_HOP) : vy;
+                knock(puffs, i, grounded, vz);
+                vy = grounded && Math.abs(vz) > KNOCK ? Math.max(vy, Math.min(WALL_HOP, maxHopSpeed)) : vy;
                 vz = -vz * WALL_BOUNCE;
+                vx *= WALL_SLIDE;
                 nz = z;
             }
             z = nz;
@@ -209,24 +228,51 @@ public final class Tumbleweeds {
             y += vy * STEP_SECONDS;
             boolean flying = !grounded;
             grounded = y <= ground;
-            if (grounded && flying && -vy > DUSTY_LANDING) {
-                puffs.add(i << 2 | LANDED);
-            }
+            double flat = Math.hypot(vx, vz);
             if (grounded) {
                 y = ground;
-                vy = vy < -LAND_BOUNCE ? -vy * GROUND_BOUNCE : 0;
-                grounded = vy == 0;
+                if (flying) {
+                    double impact = -vy;
+                    if (impact > DUSTY_LANDING) {
+                        puffs.add(i << 2 | LANDED);
+                    }
+                    // Landing on a lump: a little bounce, some of its way lost, and thrown off to one side
+                    double off = (rnd.nextDouble() - 0.5) * Math.min(0.6, impact * 0.08);
+                    double keep = 1 - Math.min(0.3, impact * 0.04);
+                    double c = Math.cos(off), sn = Math.sin(off);
+                    double ox = vx;
+                    vx = (vx * c - vz * sn) * keep;
+                    vz = (vz * c + ox * sn) * keep;
+                    vy = impact > LAND_BOUNCE ? Math.min(impact * GROUND_BOUNCE, maxHopSpeed) : 0;
+                    grounded = vy == 0;
+                } else {
+                    vy = 0;
+                }
             }
-            double moved = Math.hypot(vx, vz) * STEP_SECONDS;
-            rolled += (vx * dx + vz * dz) * STEP_SECONDS; // backward too, after knocking back
-            travelled += moved;
-            if (grounded && travelled >= nextHop) {
-                puffs.add(i << 2 | KICK);
-                vy = hopSpeed * (0.7 + rnd.nextDouble() * (HOP_KICK - 0.7));
-                travelled = 0;
-                nextHop = HOP_LENGTH * (0.67 + rnd.nextDouble() * 0.67);
+            if (grounded) {
+                // Rolling: it turns as fast as it goes, about the level line across its way
+                spin.set((float) vz, 0, (float) -vx).div((float) r);
+                lump += flat / r * STEP_SECONDS;
+                if (lump >= nextLump && flat > 0.6) {
+                    // A lump comes round under it: up it bobs, the more the faster it goes
+                    vy = Math.min(maxHopSpeed, flat * (0.35 + rnd.nextDouble() * 0.45));
+                    grounded = false;
+                    puffs.add(i << 2 | KICK);
+                    nextLump = lump + lumpEvery * (0.6 + rnd.nextDouble() * 0.8);
+                } else if (strength > 1.25 && rnd.nextDouble() < 0.02) {
+                    vy = maxHopSpeed * (0.6 + rnd.nextDouble() * 0.4); // a gust lifts it
+                    grounded = false;
+                }
+            } else {
+                // In the air it spins on as it was, slowing a little, wobbling as a lumpy thing does
+                spin.mul(0.985f).add((rnd.nextFloat() - 0.5f) * 0.4f, (rnd.nextFloat() - 0.5f) * 0.4f, (rnd.nextFloat() - 0.5f) * 0.4f);
             }
-            put(path, i, x, y, z, rolled);
+            float a = spin.length() * (float) STEP_SECONDS;
+            if (a > 1e-5f) {
+                new Quaternionf().rotationAxis(a, spin.x / spin.length(), spin.y / spin.length(), spin.z / spin.length())
+                        .mul(turn, turn).normalize();
+            }
+            put(path, i, x, y, z, turn);
             if (!level.getFluidState(BlockPos.containing(x, y + r, z)).isEmpty()) {
                 return i; // in water: it soaks up and stays
             }
@@ -241,11 +287,37 @@ public final class Tumbleweeds {
         return steps;
     }
 
-    private static void put(double[] path, int i, double x, double y, double z, double rolled) {
-        path[i * 4] = x;
-        path[i * 4 + 1] = y;
-        path[i * 4 + 2] = z;
-        path[i * 4 + 3] = rolled;
+    /** Running into a wall fast enough knocks up a puff of dust. */
+    private static void knock(IntArrayList puffs, int i, boolean grounded, double v) {
+        if (grounded && Math.abs(v) > KNOCK) {
+            puffs.add(i << 2 | KNOCKED);
+        }
+    }
+
+    /** Smooth noise along time, -1..1: n values a second apart, wrapping round. */
+    private static double[] noise(Random rnd, int n) {
+        double[] v = new double[n];
+        for (int k = 0; k < n; k++) {
+            v[k] = rnd.nextDouble() * 2 - 1;
+        }
+        return v;
+    }
+
+    private static double sample(double[] v, double t) {
+        int i = (int) Math.floor(t);
+        double f = t - i, s = f * f * (3 - 2 * f);
+        double a = v[Math.floorMod(i, v.length)], b = v[Math.floorMod(i + 1, v.length)];
+        return a + (b - a) * s;
+    }
+
+    private static void put(double[] path, int i, double x, double y, double z, Quaternionf turn) {
+        path[i * STRIDE] = x;
+        path[i * STRIDE + 1] = y;
+        path[i * STRIDE + 2] = z;
+        path[i * STRIDE + 3] = turn.x;
+        path[i * STRIDE + 4] = turn.y;
+        path[i * STRIDE + 5] = turn.z;
+        path[i * STRIDE + 6] = turn.w;
     }
 
     /**
@@ -295,7 +367,7 @@ public final class Tumbleweeds {
         if (Math.min(t / FADE_IN, (w.end - t) / FADE_OUT) < 0.3) {
             return;
         }
-        double x = w.path[step * 4], y = w.path[step * 4 + 1], z = w.path[step * 4 + 2], r = w.size / 2;
+        double x = w.path[step * STRIDE], y = w.path[step * STRIDE + 1], z = w.path[step * STRIDE + 2], r = w.size / 2;
         BlockState ground = level.getBlockState(BlockPos.containing(x, y - 0.05, z));
         if (ground.isAir()) {
             return;
@@ -343,9 +415,10 @@ public final class Tumbleweeds {
     }
 
     /**
-     * Where w is at game time now, into out: the x, y, z of its middle, how far it has rolled and how much of it shows.
+     * Where w is at game time now, into out: the x, y, z of its middle, nothing, and how much of it shows; and its turn
+     * into turn, if one is given.
      */
-    private static void place(Weed w, double now, double[] out) {
+    private static void place(Weed w, double now, double[] out, Quaternionf turn) {
         double t = (now - w.born) / 20.0;
         // Where along its way it is, between two of its points
         double along = Math.min(t / STEP_SECONDS, w.rolling);
@@ -353,11 +426,15 @@ public final class Tumbleweeds {
         double f = w.rolling == 0 ? 0 : along - i;
         double[] p = w.path;
         int j = w.rolling == 0 ? 0 : i + 1;
-        out[0] = Mth.lerp(f, p[i * 4], p[j * 4]);
-        out[1] = Mth.lerp(f, p[i * 4 + 1], p[j * 4 + 1]) + w.size / 2;
-        out[2] = Mth.lerp(f, p[i * 4 + 2], p[j * 4 + 2]);
-        out[3] = Mth.lerp(f, p[i * 4 + 3], p[j * 4 + 3]);
+        out[0] = Mth.lerp(f, p[i * STRIDE], p[j * STRIDE]);
+        out[1] = Mth.lerp(f, p[i * STRIDE + 1], p[j * STRIDE + 1]) + w.size / 2;
+        out[2] = Mth.lerp(f, p[i * STRIDE + 2], p[j * STRIDE + 2]);
         out[4] = Math.min(Math.min(1, t / FADE_IN), Math.min(1, (w.end - t) / FADE_OUT));
+        if (turn != null) {
+            int a = i * STRIDE + 3, b = j * STRIDE + 3;
+            turn.set((float) p[a], (float) p[a + 1], (float) p[a + 2], (float) p[a + 3])
+                    .slerp(new Quaternionf((float) p[b], (float) p[b + 1], (float) p[b + 2], (float) p[b + 3]), (float) f);
+        }
     }
 
     /**
@@ -376,7 +453,7 @@ public final class Tumbleweeds {
         Weed nearest = null;
         double best = reach;
         for (Weed w : weeds) {
-            place(w, now, at);
+            place(w, now, at, null);
             if (at[4] <= 0.2) {
                 continue; // too faint yet, or nearly gone, to be there to hit
             }
@@ -393,7 +470,7 @@ public final class Tumbleweeds {
         if (nearest == null) {
             return false;
         }
-        place(nearest, now, at);
+        place(nearest, now, at, null);
         weeds.remove(nearest);
         BlockParticleOption twigs = new BlockParticleOption(ParticleTypes.BLOCK,
                 (nearest.dry ? Blocks.SHORT_DRY_GRASS : Blocks.DEAD_BUSH).defaultBlockState());
@@ -417,19 +494,18 @@ public final class Tumbleweeds {
         double now = now(world);
         double[] at = new double[5];
         Matrix3f turn = new Matrix3f();
+        Quaternionf q = new Quaternionf();
         Vector3f a = new Vector3f(), b = new Vector3f(), n = new Vector3f();
         for (Weed w : weeds) {
-            place(w, now, at);
-            double x = at[0], y = at[1], z = at[2], rolled = at[3], alpha = at[4];
+            place(w, now, at, q);
+            double x = at[0], y = at[1], z = at[2], alpha = at[4];
             double radius = w.size / 2;
             if (alpha <= 0 || !View.sees(x, y, z, w.size)) {
                 continue;
             }
             shadow(x, y - radius, z, radius * 0.9, alpha, cam);
             quads = w.dry ? grassQuads : twigQuads;
-            // Rolling forward turns it about the level line across its way; it started at a turn of its own
-            turn.rotation((float) (rolled / radius), w.dz, 0, -w.dx);
-            turn.mul(new Matrix3f().rotationXYZ(w.seed * 0.37f, w.seed * 0.11f, w.seed * 0.53f));
+            turn.set(q);
             int light = OverlayRenderer.packedLight(world, BlockPos.containing(x, y, z));
             int color = OverlayRenderer.argb((float) alpha, 0xFFFFFF, 1);
             // Three squares crossed at right angles: a ball of twigs from any side

@@ -1,10 +1,10 @@
 # Residuum
 
-**The world remembers what happened in it.** Windows fog and frost over in the cold, a blizzard drives snow onto your walls, explosions blacken what they tear open, arrows crack the glass they hit, and you leave footprints in the snow behind you.
+**The world remembers what happened in it.** Windows fog and frost over in the cold, explosions blacken what they tear open, arrows crack the glass they hit, and you leave footprints in the snow behind you.
 
 Client-side only. No new blocks, no items, no crafting. Works on any server, in any world, with vanilla textures and with resource packs.
 
-*Residuum was called Living Glass. Your settings carry over.*
+*Residuum was called Living Glass. Your settings carry over. Snow on walls and ledges and hoarfrost have moved to a mod of their own, Winter Coat.*
 
 ---
 
@@ -24,19 +24,11 @@ Every pane of glass in the world reacts to the weather outside and the warmth in
 
 Warmth comes from lit furnaces, campfires, fire, lava, torches and players in the room. Cold depends on the biome, altitude, night and rain.
 
-## 🌨️ Snow that stays
-
-![Snow on walls and ledges](https://raw.githubusercontent.com/w133y/living-glass/main/media/features/blizzard.gif)
-
-- **Snow on ledges:** in any snowfall, snow settles in clumps on the tops of stairs, slabs, fences, walls, doors and trapdoors, which vanilla snow leaves bare. It stays after the snowfall, like the snow on the ground.
-- **Snow on walls:** in a blizzard (a thunderstorm in the snow), the wind drives snow onto the walls that face it, and a little onto those it blows along, even under the eaves. It lies on what you see of each block, not on its outline: the rails of a fence, only the solid pixels of a door. It runs on round corners and over edges, and falls away once the storm is over. The wind turns every ten minutes or so.
-- **Hoarfrost:** on clear, freezing nights, grass and leaves out under the sky whiten with frost, which thaws in the morning sun.
-
 ## 👣 Traces of you
 
 ![Footprints](https://raw.githubusercontent.com/w133y/living-glass/main/media/features/footprints.gif)
 
-- **Footprints:** players and mobs press their prints into snow and sand: boots from people, paws from animals. They fade behind you.
+- **Footprints:** players and mobs press their prints into snow and sand: boots from people, paws from animals. They fade behind you. Fresh out of the water, your feet leave wet prints on any ground that dry up in a few seconds.
 - **Trampled grass:** grass and ferns you walk through are pushed aside, and spring back up half a second after you.
 
 ![Trampled grass](https://raw.githubusercontent.com/w133y/living-glass/main/media/features/grass.gif)
@@ -58,7 +50,8 @@ Warmth comes from lit furnaces, campfires, fire, lava, torches and players in th
 
 ![Fireflies](https://raw.githubusercontent.com/w133y/living-glass/main/media/features/fireflies.gif)
 
-- **Fireflies:** on mild, dry nights they glow and drift over grass and flowers, away from torches. Green-blue in cool biomes, amber in hot ones. They come out as night falls and leave at dawn.
+- **Fireflies:** on mild, dry nights they glow and drift over grass and flowers, away from torches. Green-blue in cool biomes, amber in hot ones. They come out as night falls and leave at dawn. Open eyeblossoms have bright orange ones, and glow berries in caves yellow ones of their own colour.
+- **Ants and ladybugs:** tiny ants and ladybugs crawl on the ground in woods and among flowers and bushes, never out on bare grassland. Ants sometimes walk in a file, and both run from your feet.
 - **Tumbleweeds** roll across deserts and badlands, hopping and kicking up dust.
 - **Steam** rises from water warmed by lava or magma nearby.
 
@@ -73,13 +66,17 @@ A full settings screen, opened from Mod Menu or from Sodium's video settings:
 - **Presets:** Subtle, Standard, Maximum and Low-end PC, one click each.
 - **Search, undo (Ctrl+Z), a list of what you changed,** and Shift to see a setting's default.
 - **Share your settings** as one line of text.
+- **Texture editor:** redraw any of the mod's textures (and Winter Coat's) in the game, see the change live, and save your textures and settings as presets or a resource pack to share.
 
 ## 🔧 Compatibility
 
-- **Minecraft 1.21.9 to 26.3**, Fabric Loader and Fabric API.
+- **Minecraft 1.21.9 to 26.3**, Fabric Loader and Fabric API; **NeoForge** for 26.3.
 - **Sodium** and **Iris shaders:** work. All of the GIFs above are recorded with Complementary Reimagined.
 - **Weather Glass, Interactive Foliage, Soft Imprints:** if one is installed, Residuum leaves that effect to it. A switch in the settings takes it back.
-- Connected-glass resource packs, and packs that retexture snow: effects follow them.
+- Connected-glass resource packs: effects follow them.
+- **Glass from other mods** (Medieval Glass, Connected Glass, Macaw's Windows' mosaic glass and others) fogs and frosts like vanilla glass.
+- **Winter Coat:** Residuum's footprints sink into its snow, and its snow textures can be redrawn in Residuum's texture editor.
+- **Addons:** other mods can add textures to the editor, snow for footprints and blocks that count as glass through a small API (see the README on GitHub).
 
 ## 📋 Every feature at a glance
 
@@ -99,19 +96,11 @@ Every feature of the mod in one place, grouped as above. For each one: where and
 | Roof windows | Glass in a roof | Like the windows | On / off |
 | Stained glass tint | Fog on stained glass takes its color | Always | On / off |
 
-### 🌨️ Snow and frost
-
-| Feature | Where and when you see it | How long it lasts (default) | What you can change |
-|---|---|---|---|
-| Snow on ledges | Stairs, slabs, fences, walls, doors, trapdoors, in any snowfall | Builds over 15 min, stays after | Stay or melt, build-up |
-| Snow on walls | Walls facing the wind, in a blizzard | Builds over 15 min, falls away in 15 min | Blizzards only or any snowfall, amount, side walls, build-up, fall-away |
-| Hoarfrost | Grass, leaves, moss and podzol under the sky, on clear freezing nights | Builds over 9 min, thaws by day | Build-up |
-
 ### 👣 Traces of you
 
 | Feature | Where and when you see it | How long it lasts (default) | What you can change |
 |---|---|---|---|
-| Footprints | Players and mobs on snow and sand | Fade in 60 s | Mobs' prints, fading |
+| Footprints | Players and mobs on snow and sand; out of the water, on any ground | Fade in 60 s; wet ones dry in 6 s | Mobs' prints, wet prints, fading |
 | Trampled grass | Grass and ferns you walk through | Springs back in half a second | On / off |
 
 ### 💥 Marks
@@ -131,7 +120,8 @@ Every feature of the mod in one place, grouped as above. For each one: where and
 
 | Feature | Where and when you see it | How long it lasts (default) | What you can change |
 |---|---|---|---|
-| Fireflies | Grass and flowers on mild, dry nights | Dusk to dawn | How many |
+| Fireflies | Grass and flowers on mild, dry nights; open eyeblossoms; glow berries in caves | Dusk to dawn; by eyeblossoms and berries while they glow | How many |
+| Ants and ladybugs | The ground in woods and among flowers and bushes | Crawl about for a minute or so | On / off |
 | Tumbleweeds | Deserts and badlands | Roll by now and then | How often |
 | Steam | Water next to lava or magma | While they touch | On / off |
 
@@ -142,6 +132,5 @@ Every feature of the mod in one place, grouped as above. For each one: where and
 | Climate | What counts as warm, how much night and rain cool things down, how far heat from furnaces and fires reaches |
 | Performance | How far and how fast windows are scanned, how far effects are drawn, how many windows are tracked |
 | Other mods | Switches that leave windows to Weather Glass, grass to Interactive Foliage, footprints to a footprint mod, or take them back |
-| Testing | Speeds up snow on walls and ledges and hoarfrost, to see them form quickly |
 
 Source: [github.com/w133y/living-glass](https://github.com/w133y/living-glass)

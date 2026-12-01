@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Wet footprints:** feet fresh out of the water leave dark wet prints on any ground for a few seconds, fainter as they dry; each print dries up soon after. A setting switches them off.
+- **Ants and ladybugs:** tiny ants (two black pixels) and ladybugs (a black pixel and a red one) crawl on the ground in woods and among flowers and bushes, never out on bare grassland. Ants sometimes walk in a file, and both run from your feet.
+- **Fireflies by eyeblossoms and glow berries:** open eyeblossoms have bright orange fireflies round them, and glow berries in caves yellow ones of their own colour, by day too underground.
+- **Modded glass:** glass and panes from other mods are found by the `c:glass_blocks` and `c:glass_panes` tags, or by a name with "glass" in it on a pane or see-through block (Medieval Glass, Connected Glass, Macaw's Windows' mosaic glass).
+- **NeoForge:** a build for NeoForge 26.3.
+- **Texture editor:** a Textures tab in the settings opens an editor for every texture of the mod, and Winter Coat's when it is installed: pen, eraser, fill, colour picker, brush sizes, mirroring, undo, a colour wheel with opacity and the colours the texture already has, and a live preview; what you draw shows in the world at once. Frost, condensation and outside ice are drawn as one picture, and their frames and growth stages are worked out from it, each of them still yours to touch up. A PNG dragged onto the game goes onto the texture. Save keeps them in a resource pack of their own, "Residuum (custom)", switched with **Custom assets**.
+- **Presets and packs:** your textures and settings save together as a preset or export as a resource pack (`assets/residuum` next to `assets/minecraft`, the settings in `assets/residuum/settings.json`). Presets, packs in your resource packs folder and any pack dragged onto the game can be imported, showing their textures and the settings they would change, and taking only what you tick.
+
+- **Addon API:** `ResiduumApi` lets other mods add textures to the editor, snow to press footprints into and blocks that count as glass, and ask whether an effect is on; usable with Residuum as a dependency or by reflection without one. See the README.
+- **Winter Coat:** its snow masks show in the texture editor, and footprints are pressed into its snow while it leaves its own off.
+
+**Fixed**
+- Chunks could stop being built, crashing on a stack overflow, with Winter Coat installed: the two mods' wrappers round grass called each other without end. Residuum's now goes inside other mods' wrappers.
+
+**Removed**
+- Snow on walls, snow on ledges and hoarfrost moved to a mod of their own, Winter Coat. Footprints in snow and snowball splats stay.
+
 ## 1.2.0
 
 Living Glass is now **Residuum**: it has grown well past glass. Its settings move over by themselves from `config/livingglass.json` to `config/residuum.json` the first time it starts, and settings copied as text from Living Glass paste in too. The toggle and debug keys, unbound unless you bound them, need binding again under the new name.

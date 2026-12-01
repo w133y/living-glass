@@ -403,8 +403,10 @@ for variant in range(4):
 # boot, 1 a right boot (each 4px across and 5 long, as a leg is, with a notch at the inner heel), 2 a paw (a square pad
 # and three toes). The game lays them on the block's pixels by quarter turns. The hollow is a shade of the ground in
 # its own shadow, darker along the edges the light comes over, where snow has crumbled in a pixel here and there.
+# Surface 2 is a wet print on any ground: water darkening it, wettest at the rim, with a dry pixel here and there.
 PRINT_N, PRINT_M = 8, 16
-PRINT_TONES = [((150, 172, 204, 105), (112, 134, 172, 155)), ((122, 96, 62, 85), (94, 72, 44, 130))]
+PRINT_TONES = [((150, 172, 204, 105), (112, 134, 172, 155)), ((122, 96, 62, 85), (94, 72, 44, 130)),
+               ((18, 24, 30, 95), (12, 16, 22, 125))]
 BOOT = ["####",
         "####",
         "####",
@@ -434,69 +436,13 @@ for surface, (hollow, shade) in enumerate(PRINT_TONES):
                     shadowed = not inside(i, j - 1) or not inside(i - 1, j)
                     if shadowed and surface == 0 and rnd.random() < 0.2:
                         shadowed = False
+                    if surface == 2:
+                        rim = not all(inside(i + di, j + dj) for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                        if not rim and rnd.random() < 0.25:
+                            continue
+                        shadowed = rim
                     img.putpixel((x0 + i, y0 + j), shade if shadowed else hollow)
         img.save(f"{out}/print_{surface * 3 + kind}.png")
-
-
-# Coats that grow over whole faces, one seamless 64x64 sheet each (4x4 blocks) laid on by place in the world like the
-# ash: hoarfrost on the tops of grass and leaves (rime_sheet), and snow driven onto walls (wall_snow_sheet). Alpha is
-# when each pixel comes in as the coat grows: it shows once the coat's strength reaches 0.1 / alpha, so the thickest
-# pixels (opaque) come first and the thinnest edge last, faint; clear pixels never come.
-def growth(alpha_at):
-    """The alpha that has a pixel come in at strength at (0..1], or 0 for one that never does."""
-    return 0 if alpha_at > 1 else min(255, round(25.5 / max(0.1, alpha_at)))
-
-
-def save_coat(img, name):
-    """A coat's sheet for the settings preview, which shows it grown as far as its alpha lets it: in the game a coat
-    grows by the noise of the world instead (DecalRenderer.coatShape), so it never repeats."""
-    img.save(f"{out}/{name}.png")
-
-
-def ranked(values):
-    """Each value's rank among them, 0 for the lowest to 1 for the highest."""
-    order = sorted(range(len(values)), key=values.__getitem__)
-    rank = [0.0] * len(values)
-    for k, i in enumerate(order):
-        rank[i] = k / (len(values) - 1)
-    return rank
-
-
-def comes_in(rank, stops):
-    """When a pixel of this rank comes in, from (rank, strength) stops: the highest ranks first, below the first stop never."""
-    if rank < stops[0][0]:
-        return 2
-    for (r0, g0), (r1, g1) in zip(stops, stops[1:]):
-        if rank <= r1:
-            return g0 + (g1 - g0) * (rank - r0) / (r1 - r0)
-    return stops[-1][1]
-
-
-RIME = [(240, 247, 255), (222, 234, 248), (204, 220, 240)]
-rnd = random.Random(1212)
-coarse, fine = wrapped(4, 1.0), wrapped(16, 0.6)
-# Crystals in clusters: a grainy speckle that thickens where the coarse noise is high; grown, three fifths of the face
-t = [coarse[y][x] + fine[y][x] + rnd.uniform(-0.45, 0.45) for y in range(L) for x in range(L)]
-rank = ranked(t)
-img = Image.new("RGBA", (L, L), (0, 0, 0, 0))
-for k, r in enumerate(rank):
-    a = growth(comes_in(r, [(0.4, 1.0), (0.7, 0.22), (0.92, 0.1), (1.0, 0.06)]))
-    if a:
-        img.putpixel((k % L, k // L), RIME[0 if r > 0.85 else 1 if r > 0.6 else 2] + (a,))
-save_coat(img, "rime_sheet")
-
-WALL_SNOW = [(250, 252, 255), (232, 240, 248), (210, 222, 236)]
-rnd = random.Random(3434)
-coarse, fine = wrapped(6, 1.0), wrapped(16, 0.45)
-# Blotches that cake on and spread, ragged at their edges; grown, half the face, most of that thick
-t = [coarse[y][x] + fine[y][x] + rnd.uniform(-0.15, 0.15) for y in range(L) for x in range(L)]
-rank = ranked(t)
-img = Image.new("RGBA", (L, L), (0, 0, 0, 0))
-for k, r in enumerate(rank):
-    a = growth(comes_in(r, [(0.5, 1.0), (0.62, 0.2), (0.8, 0.1), (1.0, 0.05)]))
-    if a:
-        img.putpixel((k % L, k // L), WALL_SNOW[0 if r > 0.8 else 1 if r > 0.6 else 2] + (a,))
-save_coat(img, "wall_snow_sheet")
 
 
 # The hole an arrow leaves in a block, in a 36px sheet (a 4px mark in a 16px clear margin). It multiplies the block's

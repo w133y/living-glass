@@ -1,0 +1,67 @@
+// The NeoForge build, for 26.3 only so far: the same sources as the Fabric build in the folder above, with
+// src/neoforge in place of src/fabric. Build with: gradlew -p neoforge build
+plugins {
+	id 'java'
+	id 'net.neoforged.moddev' version '2.0.148'
+}
+
+def root = file('..')
+def gp = new Properties()
+file('../gradle.properties').withInputStream { gp.load(it) }
+def vp = new Properties()
+file('../versions/26.3.properties').withInputStream { vp.load(it) }
+
+version = "${gp.mod_version}+${vp.minecraft_version}"
+group = gp.maven_group
+base {
+	archivesName = "${gp.archives_base_name}-neoforge"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(vp.java as int)
+
+sourceSets {
+	main {
+		java {
+			srcDir '../src/main/java'
+			srcDir "../src/compat/${vp.compat}/java"
+			srcDir '../src/neoforge/java'
+			exclude '**/compat/FabricHooks.java'
+		}
+		resources {
+			srcDir '../src/main/resources'
+			srcDir "../src/compat/${vp.compat}/resources"
+			srcDir '../src/neoforge/resources'
+		}
+	}
+}
+
+neoForge {
+	version = vp.neoforge_version
+	runs {
+		client {
+			client()
+			gameDirectory = file('../run-neoforge')
+			// gradlew -p neoforge runClient -Pworld=NAME opens that world straight away
+			if (project.hasProperty('world')) {
+				programArguments.addAll('--quickPlaySingleplayer', project.world, '--width', '1280', '--height', '720')
+			}
+		}
+	}
+	mods {
+		residuum {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+processResources {
+	def props = [version: project.version, minecraft_version: vp.minecraft_version]
+	inputs.properties props
+	filesMatching('META-INF/neoforge.mods.toml') {
+		expand props
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = 'UTF-8'
+}

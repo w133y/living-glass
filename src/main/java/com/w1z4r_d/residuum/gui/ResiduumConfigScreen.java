@@ -102,9 +102,11 @@ public class ResiduumConfigScreen extends Screen {
             fill();
         });
         this.addRenderableWidget(search);
+        // One more tab past the pages opens the texture editor; on a short screen they close up to fit over Reset all
+        int step = Math.min(21, (listBottom - 18 - (listTop + 22)) / (CHANGED + 2));
         for (int i = 0; i <= CHANGED; i++) {
             int index = i;
-            Tab tab = new Tab(PAD, listTop + 22 + i * 21, side, tabName(i), ICONS[i], TINTS[i], () -> {
+            Tab tab = new Tab(PAD, listTop + 22 + i * step, side, tabName(i), ICONS[i], TINTS[i], () -> {
                 page = index;
                 search.setValue("");
                 scrollTarget = 0;
@@ -113,6 +115,9 @@ public class ResiduumConfigScreen extends Screen {
             });
             tabs.add(this.addRenderableWidget(tab));
         }
+        this.addRenderableWidget(new Tab(PAD, listTop + 22 + (CHANGED + 1) * step, side,
+                Component.translatable("residuum.page.textures"), "textures/item/painting.png", 0xFFFFFFFF,
+                () -> Compat.setScreen(this.minecraft, new TextureEditorScreen(this))));
         resetAll = this.addRenderableWidget(new TextButton(PAD, listBottom - 16, side, 16,
                 Component.translatable("residuum.config.reset_all"), this::resetAll));
 

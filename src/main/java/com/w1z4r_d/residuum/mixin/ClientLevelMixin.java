@@ -19,7 +19,6 @@ abstract class ClientLevelMixin {
         if (oldState != newState) {
             GlassTracker.INSTANCE.onBlockChanged(pos, oldState, newState);
             DecalTracker.INSTANCE.onBlockChanged(pos, oldState.getBlock() != newState.getBlock());
-            com.w1z4r_d.residuum.decal.Coats.INSTANCE.onBlockChanged(pos);
         }
     }
 }

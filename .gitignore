@@ -30,3 +30,4 @@ Thumbs.db
 # Windows build scripts are part of the project
 !gradlew.bat
 !build-all.bat
+run-neoforge/

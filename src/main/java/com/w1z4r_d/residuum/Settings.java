@@ -137,33 +137,18 @@ public final class Settings {
                     new Group("footprints", entries(
                             toggle("footprints", c -> c.footprints.enabled, (c, v) -> c.footprints.enabled = v),
                             toggle("mob_footprints", c -> c.footprints.mobs, (c, v) -> c.footprints.mobs = v),
+                            toggle("wet_footprints", c -> c.footprints.wet, (c, v) -> c.footprints.wet = v),
                             seconds("footprint_time", 10, 300, 10, c -> c.timing.footprintSeconds,
                                     (c, v) -> c.timing.footprintSeconds = v),
                             leave(Rival.PRINTS, "leave_prints", c -> c.leave.prints, (c, v) -> c.leave.prints = v))),
-                    new Group("wall_snow", List.of(
-                            toggle("wall_snow", c -> c.wallSnow.enabled, (c, v) -> c.wallSnow.enabled = v),
-                            toggle("wall_snow_storms", c -> c.wallSnow.stormsOnly, (c, v) -> c.wallSnow.stormsOnly = v),
-                            slider("wall_snow_amount", 0.25, 2, 0.05, Unit.PERCENT, c -> c.wallSnow.amount, (c, v) -> c.wallSnow.amount = v),
-                            slider("wall_snow_sides", 0, 1, 0.05, Unit.PERCENT, c -> c.wallSnow.sides, (c, v) -> c.wallSnow.sides = v),
-                            seconds("wall_snow_build", 60, 1800, 30, c -> c.timing.wallSnowBuildSeconds,
-                                    (c, v) -> c.timing.wallSnowBuildSeconds = v),
-                            seconds("wall_snow_melt", 60, 1800, 30, c -> c.timing.wallSnowMeltSeconds,
-                                    (c, v) -> c.timing.wallSnowMeltSeconds = v))),
-                    new Group("snow_caps", List.of(
-                            toggle("snow_caps", c -> c.snowCaps.enabled, (c, v) -> c.snowCaps.enabled = v),
-                            toggle("snow_caps_stay", c -> c.snowCaps.stay, (c, v) -> c.snowCaps.stay = v),
-                            seconds("snow_caps_build", 60, 1800, 30, c -> c.timing.capBuildSeconds,
-                                    (c, v) -> c.timing.capBuildSeconds = v))),
-                    new Group("hoarfrost", List.of(
-                            toggle("hoarfrost", c -> c.hoarfrost.enabled, (c, v) -> c.hoarfrost.enabled = v),
-                            seconds("hoarfrost_build", 60, 1800, 30, c -> c.timing.hoarfrostBuildSeconds,
-                                    (c, v) -> c.timing.hoarfrostBuildSeconds = v))),
                     new Group("steam", List.of(
                             toggle("steam", c -> c.steam.enabled, (c, v) -> c.steam.enabled = v))),
                     new Group("fireflies", List.of(
                             toggle("fireflies", c -> c.fireflies.enabled, (c, v) -> c.fireflies.enabled = v),
                             slider("firefly_count", 0.25, 4, 0.25, Unit.PERCENT, c -> c.fireflies.frequency,
                                     (c, v) -> c.fireflies.frequency = v))),
+                    new Group("bugs", List.of(
+                            toggle("bugs", c -> c.bugs.enabled, (c, v) -> c.bugs.enabled = v))),
                     new Group("tumbleweeds", List.of(
                             toggle("tumbleweeds", c -> c.tumbleweeds.enabled, (c, v) -> c.tumbleweeds.enabled = v),
                             slider("tumbleweed_frequency", 0.25, 4, 0.25, Unit.PERCENT, c -> c.tumbleweeds.frequency,
@@ -182,9 +167,7 @@ public final class Settings {
                             slider("render_distance", 0, 512, 16, Unit.DISTANCE, c -> c.render.distance, (c, v) -> c.render.distance = (int) v),
                             slider("tracked_windows", 256, 16384, 256, Unit.NUMBER, c -> c.tracked.windows, (c, v) -> c.tracked.windows = (int) v))),
                     new Group("diagnostics", List.of(
-                            toggle("debug", c -> c.debug, (c, v) -> c.debug = v))),
-                    new Group("testing", List.of(
-                            slider("coat_speed", 1, 60, 1, Unit.TIMES, c -> c.timing.coatSpeed, (c, v) -> c.timing.coatSpeed = v))))));
+                            toggle("debug", c -> c.debug, (c, v) -> c.debug = v))))));
 
     /** Every setting, page by page. */
     public static final List<Entry> ALL = PAGES.stream().flatMap(p -> p.groups().stream())

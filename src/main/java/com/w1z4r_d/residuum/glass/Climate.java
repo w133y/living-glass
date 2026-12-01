@@ -4,7 +4,6 @@ import com.w1z4r_d.residuum.ResiduumClient;
 import com.w1z4r_d.residuum.ResiduumConfig;
 import com.w1z4r_d.residuum.compat.Compat;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBiomeTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.tags.BiomeTags;
@@ -86,10 +85,10 @@ public final class Climate {
     /** The colour of the sand blowing about at pos, or 0 where it is not a desert (modded deserts included). */
     static int sandAt(Level level, BlockPos pos) {
         Holder<Biome> biome = level.getBiome(pos);
-        if (biome.is(ConventionalBiomeTags.IS_BADLANDS) || biome.is(BiomeTags.IS_BADLANDS)) {
+        if (biome.is(com.w1z4r_d.residuum.Platform.BADLANDS) || biome.is(BiomeTags.IS_BADLANDS)) {
             return RED_SAND;
         }
-        return biome.is(ConventionalBiomeTags.IS_DESERT) || biome.is(Biomes.DESERT) ? SAND : 0;
+        return biome.is(com.w1z4r_d.residuum.Platform.DESERT) || biome.is(Biomes.DESERT) ? SAND : 0;
     }
 
     public static boolean snowingAt(Level level, BlockPos pos) {

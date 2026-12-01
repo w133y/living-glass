@@ -12,6 +12,7 @@ import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Player;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.StainedGlassBlock;
 import net.minecraft.world.level.block.StainedGlassPaneBlock;
+import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -40,6 +42,9 @@ public final class GlassTracker {
     public static final GlassTracker INSTANCE = new GlassTracker();
 
     private static final TagKey<Block> AFFECTED_GLASS = Compat.blockTag(ResiduumClient.MOD_ID, "affected_glass");
+    /** Where mods list their glass for others to find, Fabric and NeoForge alike. */
+    private static final TagKey<Block> GLASS_BLOCKS = Compat.blockTag("c", "glass_blocks"),
+            GLASS_PANES = Compat.blockTag("c", "glass_panes");
     private static final Direction[] HORIZONTAL = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
     /** Inside air must be under a roof and at most this sky light (the air right behind a window sits at 13). */
     private static final int INSIDE_MAX_SKY_LIGHT = 13;
@@ -453,7 +458,17 @@ public final class GlassTracker {
         Block block = state.getBlock();
         return state.is(Blocks.GLASS) || state.is(Blocks.TINTED_GLASS) || state.is(Blocks.GLASS_PANE)
                 || block instanceof StainedGlassBlock || block instanceof StainedGlassPaneBlock
-                || state.is(AFFECTED_GLASS);
+                || state.is(AFFECTED_GLASS) || state.is(GLASS_BLOCKS) || state.is(GLASS_PANES) || moddedGlass(block)
+                || com.w1z4r_d.residuum.api.ResiduumApi.glass(state);
+    }
+
+    /**
+     * Glass of a mod that lists it nowhere (Medieval Glass's panes): a see-through block or a pane named glass. Not
+     * glass stairs or slabs, which are neither.
+     */
+    private static boolean moddedGlass(Block block) {
+        return (block instanceof IronBarsBlock || block instanceof TransparentBlock)
+                && BuiltInRegistries.BLOCK.getKey(block).getPath().contains("glass");
     }
 
     /** Fills inner face, rain faces and look; false when the glass needs no tracking. */

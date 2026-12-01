@@ -37,6 +37,17 @@ for %%V in (%VERSIONS%) do (
 )
 
 echo.
+echo ---- NeoForge 26.3 ----
+call gradlew.bat -p neoforge clean build --no-daemon
+if errorlevel 1 (
+    echo [ERROR] The NeoForge build failed, see the log above.
+    set FAILED=!FAILED! neoforge-26.3
+) else (
+    copy /y "neoforge\build\libs\residuum-neoforge-*.jar" out\ >nul
+    set OK=!OK! neoforge-26.3
+)
+
+echo.
 echo ============================================
 if defined OK echo Built:!OK!
 if defined FAILED echo Failed:!FAILED!

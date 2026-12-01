@@ -2,8 +2,6 @@ package com.w1z4r_d.residuum.compat;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -39,9 +37,10 @@ public final class Compat {
     private Compat() {
     }
 
-    public static KeyMapping registerKey(String name, int key, String namespace, String category) {
-        return KeyBindingHelper.registerKeyBinding(new KeyMapping(name, InputConstants.Type.KEYSYM, key,
-                category(namespace, category)));
+    /** A key mapping, not yet registered: the loader registers it. */
+    public static KeyMapping newKey(String name, int key, String namespace, String category) {
+        return new KeyMapping(name, InputConstants.Type.KEYSYM, key,
+                category(namespace, category));
     }
 
     /** A category can only be registered once, but several keys share it. */
@@ -52,10 +51,6 @@ public final class Compat {
 
     public static void setScreen(Minecraft minecraft, Screen screen) {
         minecraft.setScreen(screen);
-    }
-
-    public static void onLevelRender(BiConsumer<PoseStack, SubmitNodeCollector> callback) {
-        WorldRenderEvents.AFTER_ENTITIES.register(context -> callback.accept(context.matrices(), context.commandQueue()));
     }
 
     /**
@@ -128,50 +123,6 @@ public final class Compat {
     private static final Direction[] FACES = {null, Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH,
             Direction.WEST, Direction.EAST};
 
-    private static final Map<Object, com.w1z4r_d.residuum.render.ModelFace.Mask> SPRITE_MASKS = new java.util.IdentityHashMap<>();
-
-    /** Which pixels of a texture are opaque (its first frame), worked out once a texture. */
-    private static com.w1z4r_d.residuum.render.ModelFace.Mask mask(net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) {
-        return SPRITE_MASKS.computeIfAbsent(sprite, s -> {
-            int w = sprite.contents().width(), h = sprite.contents().height();
-            java.util.BitSet opaque = new java.util.BitSet(w * h);
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    opaque.set(y * w + x, !sprite.contents().isTransparent(0, x, y));
-                }
-            }
-            return new com.w1z4r_d.residuum.render.ModelFace.Mask(w, h, opaque.cardinality() == w * h ? null : opaque);
-        });
-    }
-
-    /**
-     * The faces of state's block model as the player sees them, each with its corners, where on its texture they
-     * fall, and the texture's see-through pixels (see ModelFace).
-     */
-    public static List<com.w1z4r_d.residuum.render.ModelFace> modelFaces(BlockState state) {
-        List<com.w1z4r_d.residuum.render.ModelFace> faces = new ArrayList<>();
-        for (BlockModelPart part : Minecraft.getInstance().getBlockRenderer().getBlockModel(state)
-                .collectParts(RandomSource.create(42L))) {
-            for (Direction cull : FACES) {
-                for (BakedQuad quad : part.getQuads(cull)) {
-                    net.minecraft.client.renderer.texture.TextureAtlasSprite sprite = quad.sprite();
-                    float[] xyz = new float[12], uv = new float[8];
-                    float du = sprite.getU1() - sprite.getU0(), dv = sprite.getV1() - sprite.getV0();
-                    for (int i = 0; i < 4; i++) {
-                        xyz[i * 3] = quad.position(i).x();
-                        xyz[i * 3 + 1] = quad.position(i).y();
-                        xyz[i * 3 + 2] = quad.position(i).z();
-                        long packed = quad.packedUV(i);
-                        uv[i * 2] = (net.minecraft.client.model.geom.builders.UVPair.unpackU(packed) - sprite.getU0()) / du;
-                        uv[i * 2 + 1] = (net.minecraft.client.model.geom.builders.UVPair.unpackV(packed) - sprite.getV0()) / dv;
-                    }
-                    faces.add(new com.w1z4r_d.residuum.render.ModelFace(quad.direction(), xyz, uv, mask(sprite)));
-                }
-            }
-        }
-        return faces;
-    }
-
     /**
      * The faces of state's block model, each as {direction ordinal, then x, y, z of its four corners} in block-local
      * coordinates: the shape the player sees, which for fences and walls is not the block's outline shape.
@@ -228,53 +179,22 @@ public final class Compat {
     public static final String SHIELD_TEXTURE = "textures/entity/shield_base_nopattern.png";
 
     /**
-     * Wraps the models of the plants that lie down when walked through (see Trampling), so they bend as the chunk is
-     * meshed.
+     * Shows argb pixels (w x h, row by row) as the texture namespace:path, in the world and on screens, until it is
+     * released or the resources reload: the texture editor's live view.
      */
-    public static void registerTrampling() {
-        net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin.register(plugin -> plugin.modifyBlockModelAfterBake()
-                .register((model, context) -> com.w1z4r_d.residuum.render.Trampling.bends(context.state()) ? new Trampled(model) : model));
+    public static void showTexture(String namespace, String path, int w, int h, int[] argb) {
+        com.mojang.blaze3d.platform.NativeImage image = new com.mojang.blaze3d.platform.NativeImage(w, h, false);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                image.setPixel(x, y, argb[y * w + x]);
+            }
+        }
+        Minecraft.getInstance().getTextureManager().register(Identifier.fromNamespaceAndPath(namespace, path),
+                new net.minecraft.client.renderer.texture.DynamicTexture(() -> namespace + ":" + path, image));
     }
 
-    private static final class Trampled extends net.fabricmc.fabric.api.client.model.loading.v1.wrapper.WrapperBlockStateModel {
-        Trampled(net.minecraft.client.renderer.block.model.BlockStateModel model) {
-            super(model);
-        }
-
-        @Override
-        public void emitQuads(net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter emitter, net.minecraft.world.level.BlockAndTintGetter view, net.minecraft.core.BlockPos pos, BlockState state,
-                              RandomSource random, java.util.function.Predicate<Direction> cullTest) {
-            boolean upper = state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)
-                    && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)
-                    == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
-            int bend = com.w1z4r_d.residuum.render.Trampling.bend(pos, upper);
-            if (bend == 0) {
-                super.emitQuads(emitter, view, pos, state, random, cullTest);
-                return;
-            }
-            long seed = (upper ? pos.below() : pos).asLong();
-            float[] xyz = new float[3];
-            emitter.pushTransform(quad -> {
-                for (int i = 0; i < 4; i++) {
-                    xyz[0] = quad.x(i);
-                    xyz[1] = quad.y(i);
-                    xyz[2] = quad.z(i);
-                    com.w1z4r_d.residuum.render.Trampling.bendVertex(xyz, bend, upper, seed);
-                    quad.pos(i, xyz[0], xyz[1], xyz[2]);
-                }
-                return true;
-            });
-            try {
-                super.emitQuads(emitter, view, pos, state, random, cullTest);
-            } finally {
-                emitter.popTransform();
-            }
-        }
-
-        /** Never the same as another plant's: a bent one is not straight, and which are bent changes as you walk. */
-        @Override
-        public Object createGeometryKey(net.minecraft.world.level.BlockAndTintGetter view, net.minecraft.core.BlockPos pos, BlockState state, RandomSource random) {
-            return null;
-        }
+    /** Lets the texture at namespace:path go back to the resource packs' (see showTexture). */
+    public static void releaseTexture(String namespace, String path) {
+        Minecraft.getInstance().getTextureManager().release(Identifier.fromNamespaceAndPath(namespace, path));
     }
 }

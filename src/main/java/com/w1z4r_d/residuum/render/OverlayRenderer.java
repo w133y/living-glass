@@ -338,6 +338,7 @@ public final class OverlayRenderer {
         }
         Tumbleweeds.render(poseStack, collector, level, cam, cfg);
         Fireflies.render(poseStack, collector, level, cam);
+        Bugs.render(poseStack, collector, level, cam);
         for (int stage = 0; stage < ICE_STAGES; stage++) {
             submit(collector, poseStack, "ice_sheet_" + stage, iceSheet[stage], false, true);
             submit(collector, poseStack, "ice_sheet_" + stage, iceFar[stage], false, false);

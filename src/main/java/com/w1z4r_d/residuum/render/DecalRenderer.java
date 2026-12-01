@@ -3,7 +3,6 @@ package com.w1z4r_d.residuum.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.w1z4r_d.residuum.ResiduumConfig;
 import com.w1z4r_d.residuum.compat.Compat;
-import com.w1z4r_d.residuum.decal.Coats;
 import com.w1z4r_d.residuum.decal.DecalTracker;
 import com.w1z4r_d.residuum.decal.DecalTracker.Ash;
 import com.w1z4r_d.residuum.decal.DecalTracker.Kind;
@@ -11,6 +10,7 @@ import com.w1z4r_d.residuum.decal.DecalTracker.Splat;
 import com.w1z4r_d.residuum.glass.GlassTracker;
 import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
@@ -20,6 +20,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -57,7 +58,7 @@ final class DecalRenderer {
      * meet at an outside edge close up with no gap.
      */
     private static final double ASH_LIFT = 0, SCORCH_LIFT = 0.001, SNOW_LIFT = 0.002, EMBER_LIFT = 0.003,
-            PRINT_LIFT = 0.0015, CRACK_LIFT = 0.004, COAT_LIFT = 0.0005, HOLE_LIFT = 0.0025;
+            PRINT_LIFT = 0.0015, CRACK_LIFT = 0.004, HOLE_LIFT = 0.0025;
     /** About the angle one screen pixel covers, in radians, for the lift of solid decals seen at a slant (see slant). */
     private static final double PIXEL_ANGLE = 0.0025;
     /**
@@ -67,17 +68,14 @@ final class DecalRenderer {
     private static final float SPLAT_HALF = 7 / 16f;
     /** A crack is a web 20 pixels across, a footprint fits in 8 (see their textures). */
     private static final float CRACK_HALF = 10 / 16f, PRINT_HALF = 4 / 16f;
-    static final int CRACK_VARIANTS = 4, PRINT_TEXTURES = 6;
+    /** Footprints: in snow, in sand and wet, three each (a left and a right boot, a paw). */
+    static final int CRACK_VARIANTS = 4, PRINT_TEXTURES = 9;
     private static final FloatArrayList[] crackLists = lists(CRACK_VARIANTS);
     private static final FloatArrayList[] printLists = lists(PRINT_TEXTURES);
     /** An arrow's hole is a mark 4 pixels across (see its texture), in a few shapes. */
     private static final float HOLE_HALF = 2 / 16f;
     static final int HOLE_VARIANTS = 3;
     private static final FloatArrayList[] holeLists = lists(HOLE_VARIANTS);
-    /** Hoarfrost, snow on walls and caps of snow: whole pixels in their own shades, so drawn untextured. */
-    private static final FloatArrayList coatList = new FloatArrayList();
-    /** Snow on walls and caps of snow, in the pixels of the game's own snow texture. */
-    private static final FloatArrayList snowCoatList = new FloatArrayList();
     /** A footprint fades out over the last half of its life, a crack over its last quarter as splats do. */
     private static final float PRINT_FADE = 0.5f;
     private static final float SCORCH_HALF = 2;
@@ -153,14 +151,6 @@ final class DecalRenderer {
         for (FloatArrayList list : holeLists) {
             list.clear();
         }
-        coatList.clear();
-        snowCoatList.clear();
-        for (Coats.Coat c : Coats.INSTANCE.coats().values()) {
-            BlockPos pos = BlockPos.of(c.pos);
-            if (View.sees(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 1)) {
-                drawCoat(level, c, pos, cam, DecalTracker.INSTANCE.tick());
-            }
-        }
         DecalTracker decals = DecalTracker.INSTANCE;
         long now = decals.tick();
         Map<DecalTracker.Key, Ash> all = decals.ash();
@@ -203,8 +193,11 @@ final class DecalRenderer {
         for (Splat s : decals.prints()) {
             BlockPos pos = BlockPos.of(s.pos());
             if (cfg.footprints.enabled && View.sees(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 1)) {
-                float age = (now - s.born()) / (float) printLife;
-                drawPrint(level, s, pos, cam, age < 1 - PRINT_FADE ? 1 : (1 - age) / PRINT_FADE);
+                boolean wet = (s.seed() & 0xFF) >= DecalTracker.WET_PRINT_TEXTURE;
+                float age = (now - s.born()) / (float) (wet ? DecalTracker.WET_PRINT : printLife);
+                float alpha = age < 1 - PRINT_FADE ? 1 : (1 - age) / PRINT_FADE;
+                // A wet one dries from the start, from as wet as the feet still were
+                drawPrint(level, s, pos, cam, wet ? Math.min(alpha, 1 - age) * (s.seed() >>> 10 & 0xFF) / 255f : alpha);
             }
         }
         long scorchLife = (long) (cfg.timing.lightningSeconds * 20);
@@ -225,9 +218,6 @@ final class DecalRenderer {
         for (int i = 0; i < CRACK_VARIANTS; i++) {
             OverlayRenderer.submitDecal(collector, poseStack, "crack_" + i, crackLists[i]);
         }
-        OverlayRenderer.submitDecal(collector, poseStack, "white", coatList);
-        // The game's own snow, so the coat looks as snow does in the world, resource packs' too
-        OverlayRenderer.submitDecal(collector, poseStack, "minecraft", "textures/block/snow.png", snowCoatList);
         for (int i = 0; i < HOLE_VARIANTS; i++) {
             // A hole darkens the block's own texture, like the burn marks
             OverlayRenderer.submitMultiply(collector, poseStack, "arrow_hole_" + i, holeLists[i]);
@@ -581,455 +571,6 @@ final class DecalRenderer {
                 }
             }
         }
-    }
-
-    /** How far in from an edge with nothing to run on into a coat thins out to nothing, as a share of the face. */
-    private static final float COAT_EDGE = 5 / 16f;
-    /** How far snow reaches from a face onto the faces round it, and a drift up from the game's own snow, in blocks. */
-    private static final float COAT_REACH = 5 / 16f;
-    /** Pixels of a coat across a block: the block's own. */
-    private static final int COAT_RES = 16;
-
-    /**
-     * How each coat grows, by the noise of the world at each of its pixels (see buildCoat): the sizes in pixels of its
-     * clumps and of the grain over them, how much each pixel strays from its clump, and the smooth noise a pixel needs
-     * to be part of a clump at strength s, from (at nothing) less (full) times s. Snow on walls covers about a third of
-     * a wall full on, three quarters of that in solid clumps; frost a little over half of the grass; a cap three
-     * quarters of a top, the wood showing between its clumps.
-     */
-    private record Growth(double clump, double grain, float stray, float from, float less) {
-    }
-
-    // From just past the most any pixel has, so a coat starts from nothing, a flake at a time where the stray of a
-    // pixel lifts it, and gathers into clumps only as it grows
-    private static final Growth RIME_GROWTH = new Growth(3, 1.1, 0.3f, 0.95f, 0.95f);
-    private static final Growth SNOW_GROWTH = new Growth(5, 1.5, 0.25f, 1.0f, 0.8f);
-    private static final Growth CAP_GROWTH = new Growth(5, 1.5, 0.25f, 0.95f, 1.1f);
-    /** What a pixel right at the game's own snow needs, most of them there: a coat thickens toward it as a drift. */
-    private static final float GAME_EDGE = -0.35f;
-
-    /**
-     * What a pixel of a coat is: a lone flake (its stray lifts it, see-through), the rim of a clump it is just growing
-     * into (see-through), the clump itself (solid), or on a wall the bottom edge of a clump, in its own shade. How far
-     * into a clump its rim reaches, in noise.
-     */
-    private static final int FLAKE = 1, RIM = 2, CLUMP = 3, UNDER = 4;
-    private static final float COAT_RIM = 0.035f;
-
-    /** Block models' faces by state, for coats (see coatRects). */
-    private static final Map<BlockState, List<ModelFace>> MODEL_FACES = new IdentityHashMap<>();
-
-    private static List<ModelFace> modelFaces(BlockState state) {
-        if (MODEL_FACES.size() > 512) {
-            MODEL_FACES.clear();
-        }
-        return MODEL_FACES.computeIfAbsent(state, Compat::modelFaces);
-    }
-
-    /** Snow on walls and caps of snow are one snow and run on into each other; hoarfrost only into hoarfrost. */
-    private static boolean alike(Coats.Kind a, Coats.Kind b) {
-        return a == b || a != Coats.Kind.RIME && b != Coats.Kind.RIME;
-    }
-
-    /**
-     * Whether the game's own snow lies past the edge toward t of a face: beside the block, in the corner in front of
-     * that edge (on the top of a block, or on the ground before a wall's foot), or, past a wall's bottom edge, against
-     * its foot.
-     */
-    private static boolean snowyPast(Level level, BlockPos pos, Direction face, Direction t) {
-        return snowy(level, pos.relative(t)) || snowy(level, pos.relative(t).relative(face))
-                || t == Direction.DOWN && snowy(level, pos.relative(face));
-    }
-
-    private static boolean snowy(Level level, BlockPos pos) {
-        BlockState state = level.getBlockState(pos);
-        return state.getBlock() instanceof SnowLayerBlock || state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.POWDER_SNOW);
-    }
-
-    private static Growth growth(Coats.Kind kind) {
-        return kind == Coats.Kind.RIME ? RIME_GROWTH : kind == Coats.Kind.CAP ? CAP_GROWTH : SNOW_GROWTH;
-    }
-
-    /** -1..1, the same for the same lattice point. */
-    private static float lattice(int x, int y, int z, int seed) {
-        return (OverlayRenderer.hash(x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ seed) & 0xFFFF) / 32767.5f - 1;
-    }
-
-    /** Smooth value noise in space, -1..1, over a lattice size apart: no seams across blocks or round corners. */
-    private static float noise(double x, double y, double z, double size, int seed) {
-        x /= size;
-        y /= size;
-        z /= size;
-        int ix = (int) Math.floor(x), iy = (int) Math.floor(y), iz = (int) Math.floor(z);
-        float fx = (float) (x - ix), fy = (float) (y - iy), fz = (float) (z - iz);
-        fx = fx * fx * (3 - 2 * fx);
-        fy = fy * fy * (3 - 2 * fy);
-        fz = fz * fz * (3 - 2 * fz);
-        float out = 0;
-        for (int k = 0; k < 8; k++) {
-            int dx = k & 1, dy = k >> 1 & 1, dz = k >> 2;
-            out += lattice(ix + dx, iy + dy, iz + dz, seed) * (dx == 1 ? fx : 1 - fx) * (dy == 1 ? fy : 1 - fy)
-                    * (dz == 1 ? fz : 1 - fz);
-        }
-        return out;
-    }
-
-    /**
-     * A coat over a face (see buildCoat): lone see-through flakes first, then clumps that grow out from their middles
-     * with a see-through rim, solid inside, with a pixel of shadow along the bottom of each on a wall; it goes again
-     * the same way. Snow is drawn in the pixels of the game's own snow texture, laid on the face as on a block, so it
-     * looks like the snow on the ground; frost in its own pale blues. Its quads are kept, in the block's own
-     * coordinates, and worked out again about once a second; each frame only moves them to the camera, a hair toward
-     * the eye so they never share a depth with the face under them.
-     */
-    private static void drawCoat(Level level, Coats.Coat c, BlockPos pos, Vec3 cam, long now) {
-        if (c.drawnTime < 0 || now - c.drawnTime >= CACHE_TICKS) {
-            c.drawnTime = now + Math.floorMod((int) c.pos, 10);
-            buildCoat(level, c, pos);
-        }
-        if (c.drawn == null || c.drawn.isEmpty()) {
-            return;
-        }
-        FloatArrayList out = c.kind == Coats.Kind.RIME ? coatList : snowCoatList;
-        int start = out.size();
-        out.addAll(c.drawn);
-        float[] e = out.elements();
-        float ox = (float) (pos.getX() - cam.x), oy = (float) (pos.getY() - cam.y), oz = (float) (pos.getZ() - cam.z);
-        double distance = Math.sqrt((ox + 0.5) * (ox + 0.5) + (oy + 0.5) * (oy + 0.5) + (oz + 0.5) * (oz + 0.5));
-        float keep = (float) Math.max(0, 1 - COAT_LIFT * Math.max(1, distance / 8) / Math.max(0.5, distance));
-        for (int q = start; q < out.size(); q += OverlayRenderer.STRIDE) {
-            for (int v = q; v < q + 24; v += 6) {
-                e[v] = (e[v] + ox) * keep;
-                e[v + 1] = (e[v + 1] + oy) * keep;
-                e[v + 2] = (e[v + 2] + oz) * keep;
-            }
-        }
-    }
-
-    /**
-     * The parts of a coat's block that face its way, as the player sees them: the faces of the block's model that look
-     * that way and lie square in a plane, each {a0, a1, b0, b1 in face coordinates, plane}; the step and the riser of
-     * stairs, the post and rails of a fence, not the box of its outline. What is drawn by the game without a model
-     * (a chest, a bed) goes by its outline. Kept with the coat, whose block does not change while it lasts.
-     */
-    private static float[][] coatRects(Level level, Coats.Coat c, BlockPos pos) {
-        if (c.rects != null) {
-            return c.rects;
-        }
-        Direction face = c.face, t1 = across(face), t2 = up(face);
-        int axis = face.getAxis().ordinal();
-        boolean positive = face.getAxisDirection() == Direction.AxisDirection.POSITIVE;
-        List<float[]> rects = new ArrayList<>();
-        List<ModelFace> faces = new ArrayList<>();
-        BlockState state = level.getBlockState(pos);
-        List<ModelFace> model = modelFaces(state);
-        for (ModelFace m : model) {
-            if (m.face() != face) {
-                continue;
-            }
-            float[] v = m.xyz();
-            float a0 = 2, a1 = -1, b0 = 2, b1 = -1, n0 = 2, n1 = -1;
-            float[] as = new float[4], bs = new float[4];
-            for (int i = 0; i < 4; i++) {
-                double[] corner = {v[i * 3], v[i * 3 + 1], v[i * 3 + 2]};
-                as[i] = coord(t1, corner);
-                bs[i] = coord(t2, corner);
-                a0 = Math.min(a0, as[i]);
-                a1 = Math.max(a1, as[i]);
-                b0 = Math.min(b0, bs[i]);
-                b1 = Math.max(b1, bs[i]);
-                n0 = Math.min(n0, v[i * 3 + axis]);
-                n1 = Math.max(n1, v[i * 3 + axis]);
-            }
-            boolean square = n1 - n0 < 0.001f && a1 - a0 >= 1 / 32f && b1 - b0 >= 1 / 32f;
-            for (int i = 0; i < 4 && square; i++) {
-                square = (Math.abs(as[i] - a0) < 0.001f || Math.abs(as[i] - a1) < 0.001f)
-                        && (Math.abs(bs[i] - b0) < 0.001f || Math.abs(bs[i] - b1) < 0.001f);
-            }
-            if (!square) {
-                continue; // tilted or turned, as the cross of a plant or a chain: no flat face to lie on
-            }
-            float[] rect = {Math.max(0, a0), Math.min(1, a1), Math.max(0, b0), Math.min(1, b1), n0};
-            boolean twice = false;
-            for (float[] r : rects) {
-                twice |= java.util.Arrays.equals(r, rect);
-            }
-            if (!twice) { // some models lay two faces on each other, a base and an overlay
-                rects.add(rect);
-                faces.add(m.solid() ? null : m);
-            }
-        }
-        if (model.isEmpty()) {
-            VoxelShape shape = state.getShape(level, pos);
-            for (AABB box : shape.isEmpty() ? List.<AABB>of() : shape.toAabbs()) {
-                float[] a = span(box, t1), b = span(box, t2);
-                if (a[1] - a[0] >= 1 / 32f && b[1] - b[0] >= 1 / 32f) {
-                    rects.add(new float[] {a[0], a[1], b[0], b[1], (float) (positive ? box.max(face.getAxis()) : box.min(face.getAxis()))});
-                    faces.add(null);
-                }
-            }
-        }
-        c.rects = rects.toArray(new float[0][]);
-        c.rectFaces = faces.toArray(new ModelFace[0]);
-        return c.rects;
-    }
-
-    /** Where box spans along t, as face coordinates from its start to its end. */
-    private static float[] span(AABB box, Direction t) {
-        double lo = box.min(t.getAxis()), hi = box.max(t.getAxis());
-        return t.getAxisDirection() == Direction.AxisDirection.POSITIVE ? new float[] {(float) lo, (float) hi}
-                : new float[] {(float) (1 - hi), (float) (1 - lo)};
-    }
-
-    /** How far the point (x, y, z) is from the box b {x0, y0, z0, x1, y1, z1}. */
-    private static float away(float x, float y, float z, float[] b) {
-        float dx = Math.max(0, Math.max(b[0] - x, x - b[3])), dy = Math.max(0, Math.max(b[1] - y, y - b[4]));
-        float dz = Math.max(0, Math.max(b[2] - z, z - b[5]));
-        return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-    }
-
-    /**
-     * Works out a coat's quads (c.drawn), in its block's own coordinates. A pixel of a part of the face is there where
-     * the noise of the world at it is past what the pixel needs, as a flake, rim or clump (see COAT_RIM); the noise
-     * never repeats and runs on unbroken from block to block and round corners. What it needs is the least of:
-     * <ul>
-     * <li>what the coat's own strength asks, thinning out raggedly toward an edge of the block with nothing past it
-     * for snow to run on onto (the ground of the land, glass, air);
-     * <li>for each face with snow within COAT_REACH of the pixel, on this block or the ones round it, what that face
-     * asks, less the further off it is: so snow on a ledge drapes over its edge onto the face under it, snow on a
-     * step drifts up the riser behind it, a wall passes into the one round the corner, and a face with no snow of its
-     * own (a host) gets a fringe along the edge it shares with a snowy one;
-     * <li>toward an edge past which the game's own snow lies (on the block above, at a wall's foot), a drift up to
-     * it, the stronger the coat.
-     * </ul>
-     * Pixels over the see-through pixels of the block's texture are left out, as are faces a block stands against or
-     * the game's snow lies on.
-     */
-    private static void buildCoat(Level level, Coats.Coat c, BlockPos pos) {
-        c.drawn = null;
-        float[][] rects = coatRects(level, c, pos);
-        if (rects.length == 0) {
-            return;
-        }
-        Direction face = c.face, t1 = across(face), t2 = up(face);
-        boolean positive = face.getAxisDirection() == Direction.AxisDirection.POSITIVE;
-        boolean snow = c.kind != Coats.Kind.RIME;
-        BlockState front = level.getBlockState(pos.relative(face));
-        boolean covered = front.isCollisionShapeFullBlock(level, pos.relative(face))
-                || face == Direction.UP && front.getBlock() instanceof SnowLayerBlock;
-        Growth g = growth(c.kind);
-        Map<DecalTracker.Key, Coats.Coat> all = Coats.INSTANCE.coats();
-        float wallScale = (float) com.w1z4r_d.residuum.ResiduumConfig.get().wallSnow.amount;
-        // The faces with snow round this one: each part of them as a box about this block, what it needs at nothing
-        // and how much less at its strength
-        List<float[]> givers = new ArrayList<>();
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    for (Direction f : Direction.values()) {
-                        if (f == Direction.DOWN || f == face.getOpposite()) {
-                            continue;
-                        }
-                        p.set(pos.getX() + dx, pos.getY() + dy, pos.getZ() + dz);
-                        Coats.Coat n = all.get(new DecalTracker.Key(p.asLong(), f));
-                        if (n == null || n == c || n.amount <= 0 || !alike(n.kind, c.kind)) {
-                            continue;
-                        }
-                        Growth gn = growth(n.kind);
-                        Direction n1 = across(f), n2 = up(f);
-                        for (float[] r : coatRects(level, n, p)) {
-                            double[] lo = new double[3], hi = new double[3];
-                            lo[f.getAxis().ordinal()] = hi[f.getAxis().ordinal()] = r[4];
-                            place(lo, n1, r[0]);
-                            place(hi, n1, r[1]);
-                            place(lo, n2, r[2]);
-                            place(hi, n2, r[3]);
-                            givers.add(new float[] {(float) Math.min(lo[0], hi[0]) + dx, (float) Math.min(lo[1], hi[1]) + dy,
-                                    (float) Math.min(lo[2], hi[2]) + dz, (float) Math.max(lo[0], hi[0]) + dx,
-                                    (float) Math.max(lo[1], hi[1]) + dy, (float) Math.max(lo[2], hi[2]) + dz, gn.from(),
-                                    gn.less() * Math.min(1.6f, n.amount * (n.kind == Coats.Kind.SNOW ? wallScale : 1))});
-                        }
-                    }
-                }
-            }
-        }
-        if (c.amount <= 0 && givers.isEmpty()) {
-            return; // a host with nothing left beside it
-        }
-        // How much snow on walls the settings ask for, past the default by more of the wall covered
-        float scale = c.kind == Coats.Kind.SNOW ? wallScale : 1;
-        c.light = OverlayRenderer.packedLight(level, pos.relative(face));
-        float shade = OverlayRenderer.lit ? 1 : faceShade(face);
-        // Snow on walls and caps share their noise, so they run on into each other unbroken
-        int seed = snow ? 0x632BE5AB : 0;
-        float drift = Math.min(1, c.amount * 1.5f);
-        Direction[] sides = {t1.getOpposite(), t1, t2.getOpposite(), t2}; // left, right, bottom, top
-        FloatArrayList out = new FloatArrayList();
-        Vec3 origin = Vec3.atLowerCornerOf(pos);
-        int[][] what = new int[COAT_RES][COAT_RES];
-        for (int k = 0; k < rects.length; k++) {
-            float[] rect = rects[k];
-            float plane = rect[4];
-            if (covered && (positive ? plane > 0.999f : plane < 0.001f)) {
-                continue;
-            }
-            // Past each edge of the block: something for the snow to run on onto, the game's own snow, or nothing
-            float[] bound = {rect[0], 1 - rect[1], rect[2], 1 - rect[3]};
-            boolean[] thins = new boolean[4], drifts = new boolean[4];
-            for (int e = 0; e < 4; e++) {
-                if (bound[e] > 0.01f) {
-                    continue; // an edge within the block, where its own faces meet
-                }
-                Direction t = sides[e];
-                Coats.Coat n = all.get(new DecalTracker.Key(pos.relative(t).asLong(), face));
-                if (n == null) {
-                    n = all.get(new DecalTracker.Key(pos.relative(t).relative(face).asLong(), t.getOpposite()));
-                }
-                if (n == null) {
-                    n = all.get(new DecalTracker.Key(pos.asLong(), t));
-                }
-                if (n == null || !alike(n.kind, c.kind)) {
-                    drifts[e] = snow && snowyPast(level, pos, face, t);
-                    thins[e] = !drifts[e];
-                }
-            }
-            // On a narrow part (a slab's side, a fence post) the thinning takes less of it, so most of it still shows
-            float[] width = {Math.min(COAT_EDGE, (rect[1] - rect[0]) / 4), Math.min(COAT_EDGE, (rect[3] - rect[2]) / 4)};
-            // Where on the block's texture a point of the part falls, for its see-through pixels
-            ModelFace model = c.rectFaces[k];
-            float[] uv = model == null ? null : texture(model, t1, t2);
-            double[] local = new double[3];
-            local[face.getAxis().ordinal()] = plane;
-            for (int j = 0; j < COAT_RES; j++) {
-                for (int i = 0; i < COAT_RES; i++) {
-                    what[j][i] = 0;
-                    float x = (i + 0.5f) / COAT_RES, y = (j + 0.5f) / COAT_RES;
-                    if (x < rect[0] || x > rect[1] || y < rect[2] || y > rect[3]) {
-                        continue;
-                    }
-                    if (uv != null && !model.mask().opaqueAt(uv[0] + uv[1] * x + uv[2] * y, uv[3] + uv[4] * x + uv[5] * y)) {
-                        continue;
-                    }
-                    float[] toEdge = {x - rect[0], rect[1] - x, y - rect[2], rect[3] - y};
-                    int bits = OverlayRenderer.hash((int) c.pos * 31 + face.ordinal() + (i >> 1) * 131 + (j >> 1) * 7919);
-                    float ragged = ((bits & 0xFF) / 255f - 0.5f) * 4 / 16;
-                    float s = 1;
-                    for (int e = 0; e < 4; e++) {
-                        if (thins[e]) {
-                            s *= thinning(toEdge[e] + ragged * width[e / 2] / COAT_EDGE, width[e / 2]);
-                        }
-                    }
-                    if (s <= 0) {
-                        continue;
-                    }
-                    float needs = g.from() - g.less() * Math.min(1.6f, c.amount * scale) * s;
-                    place(local, t1, x);
-                    place(local, t2, y);
-                    float lx = (float) local[0], ly = (float) local[1], lz = (float) local[2];
-                    for (float[] giver : givers) {
-                        float d = away(lx, ly, lz, giver);
-                        if (d < COAT_REACH) {
-                            needs = Math.min(needs, giver[6] - giver[7] * (1 - d / COAT_REACH) * s);
-                        }
-                    }
-                    for (int e = 0; e < 4; e++) {
-                        if (drifts[e] && toEdge[e] < COAT_REACH) {
-                            needs = Math.min(needs, g.from() - (g.from() - GAME_EDGE) * drift * (1 - toEdge[e] / COAT_REACH));
-                        }
-                    }
-                    if (needs > g.from() - 0.001f && c.amount <= 0) {
-                        continue; // a host away from the snow beside it: bare
-                    }
-                    // The pixel's place in the world, in pixels, just off the face so faces back to back differ
-                    double wx = (pos.getX() + lx + face.getStepX() * 0.02) * COAT_RES;
-                    double wy = (pos.getY() + ly + face.getStepY() * 0.02) * COAT_RES;
-                    double wz = (pos.getZ() + lz + face.getStepZ() * 0.02) * COAT_RES;
-                    float smooth = 0.7f * noise(wx, wy, wz, g.clump(), seed) + 0.3f * noise(wx, wy, wz, g.grain(), seed + 1);
-                    float n = smooth + g.stray() * lattice((int) Math.floor(wx), (int) Math.floor(wy), (int) Math.floor(wz), seed + 2);
-                    what[j][i] = smooth >= needs + COAT_RIM ? CLUMP : smooth >= needs ? RIM : n >= needs ? FLAKE : 0;
-                }
-            }
-            // On a wall a clump casts a pixel of shadow along its bottom edge, so it stands out from the wall
-            if (c.kind == Coats.Kind.SNOW && face.getAxis().isHorizontal()) {
-                for (int j = COAT_RES - 1; j > 0; j--) {
-                    for (int i = 0; i < COAT_RES; i++) {
-                        if (what[j][i] == CLUMP && what[j - 1][i] < RIM && (j - 0.5f) / COAT_RES >= rect[2]) {
-                            what[j][i] = UNDER;
-                        }
-                    }
-                }
-            }
-            // Runs of equal pixels along each row, carried on down while the row under has the same run
-            int[] above = new int[COAT_RES], here = new int[COAT_RES];
-            java.util.Arrays.fill(above, -1);
-            List<float[]> runs = new ArrayList<>();
-            for (int j = 0; j < COAT_RES; j++) {
-                java.util.Arrays.fill(here, -1);
-                for (int i = 0; i < COAT_RES; ) {
-                    int v = what[j][i];
-                    int run = i + 1;
-                    while (run < COAT_RES && what[j][run] == v) {
-                        run++;
-                    }
-                    if (v > 0) {
-                        int at = above[i];
-                        if (at >= 0 && runs.get(at)[0] == i && runs.get(at)[1] == run && runs.get(at)[4] == v) {
-                            runs.get(at)[3] = j + 1;
-                        } else {
-                            at = runs.size();
-                            runs.add(new float[] {i, run, j, j + 1, v});
-                        }
-                        here[i] = at;
-                    }
-                    i = run;
-                }
-                int[] swap = above;
-                above = here;
-                here = swap;
-            }
-            for (float[] r : runs) {
-                int code = (int) r[4];
-                float alpha = code == FLAKE ? 0.55f : code == RIM ? 0.75f : 1;
-                // Snow takes its colours from its texture, only shaded; frost has its own
-                int rgb = snow ? (code == UNDER ? 0xCED8E6 : 0xFFFFFF)
-                        : code == FLAKE ? 0xDCE8F6 : code == RIM ? 0xE8F0FA : 0xF2F8FF;
-                int color = OverlayRenderer.argb(alpha, rgb, shade);
-                float x0 = Math.max(rect[0], r[0] / COAT_RES), x1 = Math.min(rect[1], r[1] / COAT_RES);
-                float y0 = Math.max(rect[2], r[2] / COAT_RES), y1 = Math.min(rect[3], r[3] / COAT_RES);
-                for (int corner = 0; corner < 4; corner++) {
-                    float fx = corner == 1 || corner == 2 ? x1 : x0, fy = corner >= 2 ? y1 : y0;
-                    // On the face as on a block: the texture's top along the face's top, a floor's north up it
-                    vertex(out, pos, face, plane, fx, fy, origin, 0, fx, 1 - fy, color);
-                }
-                end(out, face, c.light);
-            }
-        }
-        c.drawn = out;
-    }
-
-    /**
-     * For a model face, where on its texture a point (x, y) of the block's face falls: {u0, ux, uy, v0, vx, vy} with
-     * u = u0 + ux * x + uy * y and v likewise, from three of its corners; null when they do not span it.
-     */
-    private static float[] texture(ModelFace m, Direction t1, Direction t2) {
-        float[] v = m.xyz(), uv = m.uv();
-        float[] a = new float[4], b = new float[4];
-        for (int i = 0; i < 4; i++) {
-            double[] corner = {v[i * 3], v[i * 3 + 1], v[i * 3 + 2]};
-            a[i] = coord(t1, corner);
-            b[i] = coord(t2, corner);
-        }
-        float ax = a[1] - a[0], ay = b[1] - b[0], bx = a[3] - a[0], by = b[3] - b[0];
-        float det = ax * by - ay * bx;
-        if (Math.abs(det) < 1.0e-6f) {
-            return null;
-        }
-        // (x, y) - corner 0 = s * (corner 1 - corner 0) + t * (corner 3 - corner 0)
-        float sx = by / det, sy = -bx / det, tx = -ay / det, ty = ax / det;
-        float du1 = uv[2] - uv[0], dv1 = uv[3] - uv[1], du3 = uv[6] - uv[0], dv3 = uv[7] - uv[1];
-        float ux = du1 * sx + du3 * tx, uy = du1 * sy + du3 * ty, vx = dv1 * sx + dv3 * tx, vy = dv1 * sy + dv3 * ty;
-        return new float[] {uv[0] - ux * a[0] - uy * b[0], ux, uy, uv[1] - vx * a[0] - vy * b[0], vx, vy};
     }
 
     /** The hole an arrow left, on the face it went into, on the block's pixels. */

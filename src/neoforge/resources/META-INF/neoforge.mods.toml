@@ -1,0 +1,33 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+issueTrackerURL = "https://github.com/w133y/living-glass/issues"
+
+[[mods]]
+modId = "residuum"
+version = "${version}"
+displayName = "Residuum"
+iconFile = "assets/residuum/icon.png"
+authors = "w1z4r_d"
+displayURL = "https://github.com/w133y/living-glass"
+description = '''What the weather and the world leave behind: windows fog and frost over, snow settles on ledges and drives onto walls in a blizzard, fire and explosions leave soot, arrows crack glass, feet leave prints in snow and sand, grass bends where you walk, and fireflies come out on mild nights. Client-side only.'''
+
+[[mixins]]
+config = "residuum.mixins.json"
+
+[[mixins]]
+config = "residuum.compat.mixins.json"
+
+[[dependencies.residuum]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.3,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.residuum]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},26.4)"
+ordering = "NONE"
+side = "CLIENT"
